@@ -1,16 +1,31 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using EsCode.Domain.Entities;
 
 namespace EsCode.Application.Services.Agent.Compaction;
 
 /// <summary>Renders a stored chat message as the text the model (or the summariser) sees for it.</summary>
-public static class PriorMessageFormatter
+public static partial class PriorMessageFormatter
 {
+    [GeneratedRegex(@"\n?\[Tools executed in this turn:[^\]]*\]", RegexOptions.IgnoreCase)]
+    private static partial Regex EchoedToolsBanner();
+
+    [GeneratedRegex(@"\n?> 🛑[^\n]*(\n[^\n]*duruduruldu\.|[^\n]*durduruldu\.)?", RegexOptions.IgnoreCase)]
+    private static partial Regex LoopStopBanner();
+
+    private static string CleanAssistantText(string raw)
+    {
+        var cleaned = EchoedToolsBanner().Replace(raw, string.Empty);
+        cleaned = LoopStopBanner().Replace(cleaned, string.Empty);
+        cleaned = cleaned.Replace("*(İşlem beklenmedik şekilde kesildi; o ana kadar yapılan değişiklikler korundu.)*", string.Empty);
+        return cleaned.Trim();
+    }
+
     public static string Format(ChatMessage m)
     {
         if (m.Role == "user") return m.ExpandedContent ?? m.Content ?? string.Empty;
 
-        var sb = new StringBuilder(m.Content ?? string.Empty);
+        var sb = new StringBuilder(CleanAssistantText(m.Content ?? string.Empty));
         if (m.CreatedDiffs is { Count: > 0 })
         {
             var diffSummary = string.Join(", ", m.CreatedDiffs.Select(d => $"{d.RelativePath} (+{d.AddedLines}/-{d.RemovedLines})"));
@@ -19,7 +34,7 @@ public static class PriorMessageFormatter
         else if (m.ToolCalls is { Count: > 0 })
         {
             var toolNames = string.Join(", ", m.ToolCalls.Select(t => t.ToolName).Distinct());
-            sb.AppendLine($"\n[Tools executed in this turn: {toolNames}]");
+            sb.AppendLine($"\n<prior_tools>{toolNames}</prior_tools>");
         }
         return sb.ToString().Trim();
     }

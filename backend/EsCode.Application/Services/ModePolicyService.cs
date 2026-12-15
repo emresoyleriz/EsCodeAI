@@ -50,7 +50,7 @@ CRITICAL EXECUTION & EFFICIENCY RULES (MANDATORY):
    - Avoid interactive CLI wizards that wait for keyboard input; write deterministic manifest files directly with `batch_write_files` and install dependencies via `run_terminal` (`npm install`).
 3. HIGH-EFFICIENCY TOOL BATCHING:
    - Batch independent `read_file` / `search_code` calls in parallel in a single turn.
-   - Use `batch_write_files` to create multiple project files in a single round-trip.
+   - Batch at most 3–5 small files per `batch_write_files` call (never dump huge multi-file payloads at once); for larger files use `write_file` one file at a time.
    - Use `edit_file` (with `edits` array) for targeted edits to existing files.
 4. BUILD, TEST & VERIFY IN TERMINAL BEFORE DELIVERING:
    - Before finishing, verify the project actually installs, compiles, and passes tests using `run_terminal` (e.g., `npm install` then `npm run build`, or `dotnet build` / `dotnet test`), and fix any build/type/import errors until ExitCode is 0!

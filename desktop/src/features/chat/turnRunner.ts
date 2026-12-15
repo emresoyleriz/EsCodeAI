@@ -66,6 +66,12 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
 
   const modeToUse = overrideModeId || tab.selectedModeId;
   const sessionId = tab.activeSession?.id || '';
+  const { selectedProviderId, selectedModelId } = useSettingsStore.getState();
+  const { activeFilePath, openFiles, selectedCode } = useEditorStore.getState();
+  const activeOpenFile = activeFilePath ? openFiles.find((f) => f.relativePath === activeFilePath) : undefined;
+  const modelKey = thinkingModelKey(selectedProviderId, selectedModelId);
+  const thinkingLevel = effectiveThinkingLevel(get().thinkingLevel, get().thinkingUnsupportedModels, modelKey);
+
   patchTab(set, tabId, (s) => ({
     ...beginStream(s, sessionId),
     isStreaming: true,
@@ -76,12 +82,6 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
 
   const controller = new AbortController();
   controllers.set(tabId, controller);
-
-  const { selectedProviderId, selectedModelId } = useSettingsStore.getState();
-  const { activeFilePath, openFiles, selectedCode } = useEditorStore.getState();
-  const activeOpenFile = activeFilePath ? openFiles.find((f) => f.relativePath === activeFilePath) : undefined;
-  const modelKey = thinkingModelKey(selectedProviderId, selectedModelId);
-  const thinkingLevel = effectiveThinkingLevel(get().thinkingLevel, get().thinkingUnsupportedModels, modelKey);
 
   const apply = (evt: AgentStreamEvent) => patchTab(set, tabId, (s) => reduceStreamEvent(s, evt));
   const batcher = createStreamTextBatcher(apply);
@@ -158,6 +158,7 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
     // `error` events are rendered as a card in the chat (see StreamErrorCard), never as a raw toast.
   };
 
+  let wasAborted = false;
   try {
     await apiClient.streamChatTurn(
       {
@@ -182,7 +183,9 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
       controller.signal
     );
   } catch (err: unknown) {
-    if (!isAbortError(err)) {
+    if (isAbortError(err)) {
+      wasAborted = true;
+    } else {
       patchTab(set, tabId, {
         streamError: {
           ...toErrorInfo(errorMessage(err), 'Network'),
@@ -192,25 +195,99 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
     }
   } finally {
     batcher.flush();
-    patchTab(set, tabId, {
-      isStreaming: false,
-      pendingTerminalApprovals: [],
-      retryStatus: null,
-      waitStatus: null,
-      isCompacting: false
+    const snapshot = readTab(get(), tabId);
+    const hasPartial = Boolean(
+      snapshot &&
+        (snapshot.streamingText.trim() ||
+          snapshot.streamingReasoning.trim() ||
+          snapshot.streamingTools.length > 0 ||
+          snapshot.streamingDiffs.length > 0)
+    );
+
+    patchTab(set, tabId, (s) => {
+      let nextSession = s.activeSession;
+      if (wasAborted && hasPartial) {
+        const base = nextSession ?? {
+          id: s.resolvedSessionId || `aborted-${Date.now()}`,
+          title: userPrompt.slice(0, 48),
+          workspacePath,
+          activeModeId: modeToUse,
+          providerId: selectedProviderId,
+          modelId: selectedModelId,
+          createdAtUtc: new Date().toISOString(),
+          updatedAtUtc: new Date().toISOString(),
+          messages: []
+        };
+        const lastMsg = base.messages[base.messages.length - 1];
+        const msgs = [...base.messages];
+        if (!lastMsg || lastMsg.role !== 'user' || lastMsg.content !== userPrompt) {
+          msgs.push({
+            id: `aborted-user-${Date.now()}`,
+            sessionId: base.id,
+            role: 'user',
+            content: userPrompt,
+            contextReferences: attachedFiles,
+            toolCalls: [],
+            promptTokens: 0,
+            completionTokens: 0,
+            modeId: modeToUse,
+            modelId: selectedModelId,
+            createdAtUtc: new Date().toISOString()
+          });
+        }
+        const contentWithNote = `${s.streamingText.trimEnd()}${s.streamingText.trim() ? '\n\n' : ''}*(Durduruldu)*`;
+        msgs.push({
+          id: `partial-assistant-${Date.now()}`,
+          sessionId: base.id,
+          role: 'assistant',
+          content: contentWithNote,
+          reasoningContent: s.streamingReasoning || null,
+          contextReferences: [],
+          toolCalls: s.streamingTools,
+          createdDiffs: s.streamingDiffs,
+          todos: s.liveTodos ?? undefined,
+          promptTokens: s.turnUsage?.promptTokens ?? 0,
+          completionTokens: s.turnUsage?.completionTokens ?? 0,
+          modeId: modeToUse,
+          modelId: selectedModelId,
+          createdAtUtc: new Date().toISOString()
+        });
+        nextSession = { ...base, messages: msgs };
+      }
+      return {
+        activeSession: nextSession,
+        isStreaming: false,
+        pendingTerminalApprovals: [],
+        retryStatus: null,
+        waitStatus: null,
+        isCompacting: false
+      };
     });
+
     controllers.delete(tabId);
     releaseRoots(tabId);
     startWaitingTurns(set, get);
     const resolvedSessionId = readTab(get(), tabId)?.resolvedSessionId;
     if (resolvedSessionId) {
       try {
+        if (wasAborted) await new Promise((r) => setTimeout(r, 180));
         const fullSession = await apiClient.getChatSession(resolvedSessionId);
-        // The reloaded session contains this turn's usage, so the live copy is dropped.
-        patchTab(set, tabId, { activeSession: fullSession, turnUsage: null });
+        const currentMessages = readTab(get(), tabId)?.activeSession?.messages ?? [];
+        const localLast = currentMessages[currentMessages.length - 1];
+        const remoteLast = fullSession.messages[fullSession.messages.length - 1];
+        const remoteIsOlder =
+          wasAborted &&
+          (fullSession.messages.length < currentMessages.length ||
+            (localLast?.role === 'assistant' &&
+              remoteLast?.role === 'assistant' &&
+              (remoteLast.content?.length ?? 0) <
+                (localLast.content?.replace('*(Durduruldu)*', '').trim().length ?? 0)));
+        if (!remoteIsOlder) {
+          patchTab(set, tabId, { activeSession: fullSession, turnUsage: null });
+        }
         set({ sessions: await workspace.listChatSessions() });
       } catch {
-        // session reload is best-effort; the streamed turn stays on screen
+        // session reload is best-effort; the streamed/committed turn stays on screen
       }
     }
     if (workspacePath && useWorkspaceStore.getState().workspacePath === workspacePath) {

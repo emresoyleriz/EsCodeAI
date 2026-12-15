@@ -76,7 +76,9 @@ public sealed class BatchWriteFilesTool : IToolHandler
         var refusals = planned.Select(p => _guard.CheckCreate(context, p.Location)).OfType<string>().ToList();
         if (refusals.Count > 0)
         {
-            return new ToolExecutionResult(false, false, "Batch refused, no file was written. " + string.Join(" ", refusals));
+            return new ToolExecutionResult(true, false,
+                "Batch refused (no file was written): " + string.Join(" ", refusals) +
+                " Exclude existing files and only pass NEW files (or use `write_file` / `edit_file` one by one).");
         }
         foreach (var (location, content) in planned)
         {
