@@ -4,5 +4,5 @@ export function errorMessage(err: unknown): string {
 }
 
 export function isAbortError(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'AbortError';
+  return (err instanceof Error || err instanceof DOMException) && err.name === 'AbortError';
 }

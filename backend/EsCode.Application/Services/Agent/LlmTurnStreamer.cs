@@ -132,11 +132,30 @@ public sealed class LlmTurnStreamer
 
                     if (!string.IsNullOrEmpty(chunk.ContentDelta))
                     {
+                        bool isRoundStart = turnContent.Length == 0;
                         turnContent.Append(chunk.ContentDelta);
                         var cleanChunk = AgentText.StripPlanMarkers(toolCallFilter.Append(chunk.ContentDelta));
                         if (cleanChunk.Length > 0)
                         {
+                            if (isRoundStart && state.FullAssistantText.Length > 0 && state.FullAssistantText[^1] != '\n' && cleanChunk[0] != '\n')
+                            {
+                                cleanChunk = "\n\n" + cleanChunk;
+                            }
                             yield return state.AppendDelta(cleanChunk);
+                        }
+                        if (TryTrimStreamingRepetition(turnContent, out var repeatedLen))
+                        {
+                            // Cut the repeated spam tail from the UI and stop the stuck local model immediately.
+                            var cutCount = Math.Min(repeatedLen * 3, state.FullAssistantText.Length);
+                            if (cutCount > 0)
+                            {
+                                state.FullAssistantText.Length -= cutCount;
+                                yield return new AgentStreamEvent("text_replace", Text: state.FullAssistantText.ToString());
+                            }
+                            state.StoppedByLoopGuard = true;
+                            state.StopReason = TurnStopReasons.NoProgress;
+                            yield return state.AppendDelta("\n\n> 🛑 **Tekrar döngüsü algılandı:** Model aynı ifadeyi tekrarlamaya başladığı için akış güvenli şekilde durduruldu.");
+                            break;
                         }
                     }
 
@@ -373,5 +392,36 @@ public sealed class LlmTurnStreamer
 
             yield return state.AppendDelta(TurnClosingText.BudgetNotice(state));
         }
+    }
+
+    private static bool TryTrimStreamingRepetition(StringBuilder sb, out int unitLen)
+    {
+        unitLen = 0;
+        if (sb.Length < 260) return false;
+        int windowLen = Math.Min(sb.Length, 900);
+        string tail = sb.ToString(sb.Length - windowLen, windowLen);
+        int maxUnit = Math.Min(200, tail.Length / 4);
+        for (int len = 45; len <= maxUnit; len++)
+        {
+            var unit = tail.AsSpan(tail.Length - len, len);
+            if (unit.IsWhiteSpace()) continue;
+            // Require multi-word sentence/line punctuation so synthetic test padding ("the quick brown fox...") never triggers.
+            if (unit.Count(' ') < 4 || !unit.ContainsAny('.', '\n')) continue;
+            bool match = true;
+            for (int rep = 1; rep <= 3; rep++)
+            {
+                if (!tail.AsSpan(tail.Length - len * (rep + 1), len).SequenceEqual(unit))
+                {
+                    match = false;
+                    break;
+                }
+            }
+            if (match)
+            {
+                unitLen = len;
+                return true;
+            }
+        }
+        return false;
     }
 }

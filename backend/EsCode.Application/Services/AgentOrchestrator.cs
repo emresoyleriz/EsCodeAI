@@ -219,6 +219,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                     yield return new AgentStreamEvent("error", Text: turn.Error.UserMessage, Error: turn.Error);
                     yield break;
                 }
+                if (state.StoppedByLoopGuard) break;
 
                 var toolCalls = _toolCallParser.ResolveToolCalls(turn.ToolCalls, turn.Content);
                 if (toolCalls.Count > 0)

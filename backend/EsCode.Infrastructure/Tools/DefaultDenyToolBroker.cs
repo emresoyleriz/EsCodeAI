@@ -111,7 +111,7 @@ public sealed class DefaultDenyToolBroker : IToolBroker
                 ArgumentsJson = call.ArgumentsJson,
                 Allowed = false,
                 Success = false,
-                DurationMs = sw.ElapsedMilliseconds,
+                DurationMs = Math.Max(1, sw.ElapsedMilliseconds),
                 ResultContent = $"ToolBroker Permission Denied: {reason}"
             };
         }
@@ -159,7 +159,7 @@ public sealed class DefaultDenyToolBroker : IToolBroker
                 ArgumentsJson = call.ArgumentsJson,
                 Allowed = result.Allowed,
                 Success = result.Success,
-                DurationMs = sw.ElapsedMilliseconds,
+                DurationMs = Math.Max(1, sw.ElapsedMilliseconds),
                 ResultContent = payload,
                 DisplayJson = result.DisplayJson is { Length: <= MaxDisplayJsonChars } display ? display : null,
                 PermissionDecisions = DecisionsOf(callContext)
