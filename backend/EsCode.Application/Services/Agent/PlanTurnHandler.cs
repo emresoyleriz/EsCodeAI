@@ -99,7 +99,7 @@ public sealed class PlanTurnHandler
 APPROVED PLAN EXECUTION — USER APPROVAL ALREADY GRANTED (MANDATORY):
 - THE USER HAS ALREADY APPROVED THIS PLAN. NEVER ask for approval again, NEVER write "Başlamak için onay vermeniz yeterlidir" or "Please approve to begin", and NEVER create or edit any file inside `plans/`!
 - Immediately implement the actual application source code files described in the plan using `batch_write_files`, `write_file`, and `edit_file`.
-- Batch related file creations together with `batch_write_files` for maximum speed and efficiency.
+- Batch at most 3–5 small NEW files per `batch_write_files` call (never huge payloads or existing files); use `edit_file` or `write_file` one at a time for larger or existing files.
 - Do NOT stop after Phase 1 or mid-plan asking the user to type "continue" — keep executing tool rounds until ALL phases and files in the plan are created and verified.
 - EsCode automatically updates `{state.ApprovedPlanPath}` status to Complete once all code files are written and verified.
 

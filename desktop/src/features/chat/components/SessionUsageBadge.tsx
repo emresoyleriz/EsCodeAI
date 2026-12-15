@@ -55,10 +55,11 @@ export const SessionUsageBadge: React.FC = () => {
           cursor: 'pointer',
           textDecoration: 'underline'
         }}
-        title="Model Studio'da bu modelin fiyat alanlarını açar"
+        aria-label="Fiyat tanımlı değil — Model Studio’dan girebilirsiniz"
+        title="Fiyat tanımlı değil — Model Studio'da bu modelin fiyat alanlarını açar"
         onClick={() => useLayoutStore.getState().openSettings('models', 'prices')}
       >
-        Fiyat tanımlı değil — Model Studio’dan girebilirsiniz
+        Fiyat?
       </button>
     </>
   );

@@ -157,6 +157,9 @@ public sealed class ToolLoopRunner : IToolLoopRunner
             state.LlmMessages.Add(new LlmChatMessage("user", recoveryHint));
         }
 
+        // Prune duplicate file reads and stale oversized tool outputs before the next LLM call.
+        TurnContextPruner.PruneInTurn(state);
+
         if (state.Request.Background is { } background &&
             state.TotalPromptTokens + state.TotalCompletionTokens >= background.TokenBudget)
         {

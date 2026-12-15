@@ -174,8 +174,76 @@ public sealed class EditFileTool : IToolHandler
             }
         }
 
+        // 4. OpenCode-style BlockAnchor match: for 3+ line snippets, match unique first+last trimmed lines with >= 70% middle similarity.
+        if (targetLines.Length >= 3 && targetLines.Length <= contentLines.Length)
+        {
+            var firstAnchor = targetLines[0].Trim();
+            var lastAnchor = targetLines[^1].Trim();
+            if (firstAnchor.Length > 0 && lastAnchor.Length > 0)
+            {
+                var candidates = new List<(int Start, int End, double Score)>();
+                for (int i = 0; i <= contentLines.Length - targetLines.Length; i++)
+                {
+                    if (!string.Equals(contentLines[i].Trim(), firstAnchor, StringComparison.Ordinal)) continue;
+                    int end = i + targetLines.Length - 1;
+                    if (!string.Equals(contentLines[end].Trim(), lastAnchor, StringComparison.Ordinal)) continue;
+
+                    int middleCount = targetLines.Length - 2;
+                    double totalSim = 0;
+                    for (int m = 1; m <= middleCount; m++)
+                    {
+                        totalSim += LineSimilarity(contentLines[i + m].Trim(), targetLines[m].Trim());
+                    }
+                    double avgSim = middleCount == 0 ? 1.0 : totalSim / middleCount;
+                    if (avgSim >= 0.70) candidates.Add((i, end, avgSim));
+                }
+
+                if (candidates.Count == 1)
+                {
+                    var match = candidates[0];
+                    var before = contentLines.Take(match.Start);
+                    var after = contentLines.Skip(match.End + 1);
+                    var combined = new List<string>();
+                    combined.AddRange(before);
+                    combined.Add(normReplacement);
+                    combined.AddRange(after);
+                    updated = string.Join("\n", combined);
+                    return true;
+                }
+            }
+        }
+
         updated = content;
         return false;
+    }
+
+    private static double LineSimilarity(string a, string b)
+    {
+        if (a == b) return 1.0;
+        int maxLen = Math.Max(a.Length, b.Length);
+        if (maxLen == 0) return 1.0;
+        int dist = Levenshtein(a, b);
+        return 1.0 - (double)dist / maxLen;
+    }
+
+    private static int Levenshtein(string a, string b)
+    {
+        if (a.Length == 0) return b.Length;
+        if (b.Length == 0) return a.Length;
+        var prev = new int[b.Length + 1];
+        var curr = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) prev[j] = j;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            curr[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+            {
+                int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+                curr[j] = Math.Min(Math.Min(curr[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            (prev, curr) = (curr, prev);
+        }
+        return prev[b.Length];
     }
 
     private static string ReplaceFirst(string text, string search, string replace)

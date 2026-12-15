@@ -59,12 +59,15 @@ public sealed class LlmTurnStreamer
             string? fallbackModel = null;
             var receivedAnything = false;
             var thinking = EffectiveThinkingLevel(state);
+            var toolsForCall = state.LoopGuard.BatchWriteCircuitBroken
+                ? state.PermittedTools.Where(t => !t.Name.Equals("batch_write_files", StringComparison.OrdinalIgnoreCase)).ToList()
+                : state.PermittedTools;
             var completionReq = new LlmCompletionRequest(
                 state.Provider,
                 state.ApiKey,
                 state.ModelId,
                 state.LlmMessages,
-                state.PermittedTools.Count > 0 ? state.PermittedTools : null,
+                toolsForCall.Count > 0 ? toolsForCall : null,
                 state.Settings.DefaultTemperature,
                 state.MaxOutputTokens,
                 thinking,
