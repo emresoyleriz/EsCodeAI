@@ -73,6 +73,17 @@ public sealed partial class ShadowRepository
         var ignoredTracked = (await _git.RunAsync(WorkTreeTarget, ["ls-files", "-z", "--cached", "--ignored", "--exclude-standard"], null, _options.SnapshotGitTimeout, ct))
             .EnsureSuccess().Entries.ToHashSet(StringComparer.Ordinal);
 
+        // update-index --add opens and hashes every file it is given, changed or not. With the whole workspace listed,
+        // each turn read every file of every root again; on OneDrive (files on demand) that downloaded the workspace
+        // and a multi-root turn sat on "thinking" for minutes. Only paths that are new to the shadow index or whose
+        // stat no longer matches it are handed over: --refresh compares stat data only (racily clean entries are
+        // checked by content, as git always does).
+        await _git.RunAsync(WorkTreeTarget, ["update-index", "-q", "--refresh"], null, _options.SnapshotGitTimeout, ct);
+        var changed = (await _git.RunAsync(WorkTreeTarget, ["diff-files", "-z", "--name-only"], null, _options.SnapshotGitTimeout, ct))
+            .EnsureSuccess().Entries.ToHashSet(StringComparer.Ordinal);
+        var indexed = (await _git.RunAsync(WorkTreeTarget, ["ls-files", "-z", "--cached"], null, _options.SnapshotGitTimeout, ct))
+            .EnsureSuccess().Entries.ToHashSet(StringComparer.Ordinal);
+
         var keep = new List<string>();
         var drop = new List<string>();
         int fileCount = 0;
@@ -112,7 +123,8 @@ public sealed partial class ShadowRepository
             }
             else
             {
-                keep.Add(path);
+                // Unchanged since the last snapshot: already in the shadow index as it is now.
+                if (!indexed.Contains(path) || changed.Contains(path)) keep.Add(path);
                 fileCount++;
             }
         }

@@ -136,8 +136,27 @@ public sealed class LcwGptStreamParserTests
     }
 
     [Fact]
+    public void NonStreamingBody_ErrorCodeAndMessageAtRoot_ThrowsInsteadOfTreatingMessageAsReply()
+    {
+        var error = Assert.Throws<LlmApiException>(
+            () => new LcwGptStreamParser().ParseNonStreamingBody(
+                "{\"error\":\"UNAUTHORIZED\",\"message\":\"Missing or invalid authorization header\"}"));
+
+        Assert.Contains("UNAUTHORIZED", error.ProviderMessage, StringComparison.Ordinal);
+        Assert.Contains("Missing or invalid authorization header", error.ProviderMessage, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NonStreamingBody_NotJson_YieldsNothing()
     {
         Assert.Empty(new LcwGptStreamParser().ParseNonStreamingBody("<html>"));
+    }
+
+    [Fact]
+    public void DataStream_TextObjectShape_IsAccepted()
+    {
+        var chunks = Feed(new LcwGptStreamParser(), """0:{"type":"text","text":"Merhaba"}""");
+
+        Assert.Equal("Merhaba", string.Concat(chunks.Select(c => c.ContentDelta)));
     }
 }

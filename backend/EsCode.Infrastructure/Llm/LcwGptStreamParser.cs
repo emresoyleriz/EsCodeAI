@@ -41,6 +41,12 @@ internal sealed class LcwGptStreamParser
         if (TrySplitDataStreamLine(text, out var prefix, out var payload))
         {
             ParseDataStreamPart(prefix, payload, chunks);
+            return chunks;
+        }
+
+        if (text.StartsWith('{'))
+        {
+            chunks.AddRange(ParseNonStreamingBody(text));
         }
         return chunks;
     }
@@ -61,6 +67,11 @@ internal sealed class LcwGptStreamParser
 
         if (root.ValueKind != JsonValueKind.Object) return chunks;
 
+        if (ReadErrorText(root) is { } error)
+        {
+            throw new LlmApiException(LlmErrorKind.Unknown, statusCode: null, error);
+        }
+
         var content = ReadMessageText(root);
         if (content is not null)
         {
@@ -69,10 +80,6 @@ internal sealed class LcwGptStreamParser
         else if (root.TryGetProperty("choices", out _))
         {
             chunks.AddRange(_sse.ParseData(body));
-        }
-        else if (ReadErrorText(root) is { } error)
-        {
-            throw new LlmApiException(LlmErrorKind.Unknown, statusCode: null, error);
         }
 
         if (root.TryGetProperty("tokenUsage", out var usage)) ReadUsage(usage);
@@ -202,9 +209,22 @@ internal sealed class LcwGptStreamParser
     private static string? ReadText(JsonElement value) => value.ValueKind switch
     {
         JsonValueKind.String => value.GetString(),
-        JsonValueKind.Object when value.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String => t.GetString(),
+        JsonValueKind.Object => ReadStringProperty(value, "text", "textDelta", "delta", "content", "reasoning"),
         _ => null
     };
+
+    private static string? ReadStringProperty(JsonElement obj, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (obj.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String)
+            {
+                var text = prop.GetString();
+                if (!string.IsNullOrEmpty(text)) return text;
+            }
+        }
+        return null;
+    }
 
     private static string? ReadMessageText(JsonElement root)
     {
@@ -223,7 +243,12 @@ internal sealed class LcwGptStreamParser
         if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("error", out var error)) return null;
         return error.ValueKind switch
         {
-            JsonValueKind.String => error.GetString(),
+            JsonValueKind.String => value.TryGetProperty("message", out var rootMsg) &&
+                                    rootMsg.ValueKind == JsonValueKind.String &&
+                                    !string.IsNullOrWhiteSpace(rootMsg.GetString()) &&
+                                    !string.Equals(error.GetString(), rootMsg.GetString(), StringComparison.Ordinal)
+                ? $"{error.GetString()}: {rootMsg.GetString()}"
+                : error.GetString(),
             JsonValueKind.Object when error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String => m.GetString(),
             JsonValueKind.Null or JsonValueKind.False => null,
             _ => error.GetRawText()

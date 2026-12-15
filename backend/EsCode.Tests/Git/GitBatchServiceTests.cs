@@ -60,11 +60,13 @@ public sealed class GitBatchServiceTests : IDisposable
     public async Task StagePaths_StagesOnlyTheListedFiles_IncludingNamesWithSpacesQuotesAndTurkishLetters()
     {
         IsolateUserConfig();
+        // Windows does not allow '"' in file names; there the name keeps the other special characters.
+        var special = OperatingSystem.IsWindows() ? "çalışma 'notu' (1).md" : "çalışma \"notu\".md";
         Write("a b.txt", "1\n");
-        Write("çalışma \"notu\".md", "2\n");
+        Write(special, "2\n");
         Write("other.txt", "3\n");
 
-        var result = await _batch.StagePathsAsync(Repo, ["a b.txt", "çalışma \"notu\".md"]);
+        var result = await _batch.StagePathsAsync(Repo, ["a b.txt", special]);
 
         Assert.True(result.Success, result.Output);
         var status = await StatusAsync();

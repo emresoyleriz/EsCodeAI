@@ -31,6 +31,7 @@ export const LiveTurn: React.FC = () => {
   const streamingReasoning = useChatStore((s) => s.streamingReasoning);
   const streamingDiffs = useChatStore((s) => s.streamingDiffs);
   const retryStatus = useChatStore((s) => s.retryStatus);
+  const waitStatus = useChatStore((s) => s.waitStatus);
   const isCompacting = useChatStore((s) => s.isCompacting);
   const hookRuns = useChatStore((s) => s.hookRuns);
   const editor = useEditorStore.getState();
@@ -45,13 +46,17 @@ export const LiveTurn: React.FC = () => {
         <span role="status" data-retrying={retryStatus ? 'true' : undefined}>
           {retryStatus
             ? retryStatusText(retryStatus)
-            : isCompacting
-              ? 'Önceki mesajlar özetleniyor…'
-              : streamingTools.length > 0 && !streamingText
-                ? 'Araç çalıştırılıyor…'
-                : streamingText
-                  ? 'Yanıt yazılıyor…'
-                  : 'Düşünüyor…'}
+            : waitStatus
+              ? waitStatus
+              : isCompacting
+                ? 'Önceki mesajlar özetleniyor…'
+                : streamingTools.length > 0 && !streamingText && !streamingReasoning
+                  ? 'Araç çalıştırılıyor…'
+                  : streamingText || streamingReasoning
+                    ? 'Yanıt yazılıyor…'
+                    : liveElapsedSec >= 8
+                      ? 'Model yanıtı hazırlanıyor…'
+                      : 'Düşünüyor…'}
         </span>
       </div>
       <WorkTraceCollapsible isLive elapsedSec={liveElapsedSec} reasoning={streamingReasoning} tools={streamingTools} />

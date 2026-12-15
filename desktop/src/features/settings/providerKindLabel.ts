@@ -41,7 +41,7 @@ export const PROVIDER_KINDS: readonly ProviderKindOption[] = [
     chip: 'LCW GPT',
     defaultUrl: '',
     urlPlaceholder: 'Sunucu adresi (ör. https://lcwgpt-test.lcwaikiki.com)',
-    modelPlaceholder: 'Model anahtarı (ör. gemini-3-pro-preview)',
+    modelPlaceholder: 'Model anahtarı (ör. gemini-2.5-pro)',
     keyPlaceholder: 'API anahtarı (sk_...)'
   }
 ];

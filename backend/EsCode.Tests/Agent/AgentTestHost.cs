@@ -25,12 +25,14 @@ public sealed class AgentTestHost : IDisposable
 
     /// <param name="llmClient">Replaces the scripted LLM, e.g. a real HTTP client over a fake handler.</param>
     /// <param name="languageServers">Language-server options; off by default so no test starts a real server by accident.</param>
+    /// <param name="checkpoints">Replaces the restore-point service (e.g. a slow one).</param>
     /// <param name="diagnosticsFeedback">Replaces how long a write tool waits for diagnostics (default 3 s).</param>
     public AgentTestHost(
         bool useScriptedVerifier = false,
         ILlmClient? llmClient = null,
         LanguageServerOptions? languageServers = null,
-        DiagnosticsFeedbackOptions? diagnosticsFeedback = null)
+        DiagnosticsFeedbackOptions? diagnosticsFeedback = null,
+        ICheckpointService? checkpoints = null)
     {
         _tempDir = Path.Combine(Path.GetTempPath(), "EsCodeAgentUnit_" + Guid.NewGuid().ToString("N")[..10]);
         Workspace = Path.Combine(_tempDir, "ws");
@@ -46,6 +48,7 @@ public sealed class AgentTestHost : IDisposable
         {
             services.AddSingleton<ICodeVerificationService>(Verifier);
         }
+        if (checkpoints is not null) services.AddSingleton(checkpoints);
         _provider = services.BuildServiceProvider();
     }
 

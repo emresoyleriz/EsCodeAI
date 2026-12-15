@@ -111,6 +111,12 @@ public sealed class AgentTurnState
 
     // ---- Loop flags ----
     public bool RetriedMissingWriteTool { get; set; }
+
+    /// <summary>
+    /// Set by the self-correction that asks the model to write the code it pasted into the chat: the pasted code is
+    /// taken out of the chat again (it goes into the file), see <see cref="Services.AgentOrchestrator"/>.
+    /// </summary>
+    public bool RetractLastTurnText { get; set; }
     public bool PendingUnverifiedDiffs { get; set; }
     public int VerificationFixCycles { get; set; }
     public bool LastVerificationFailed { get; set; }

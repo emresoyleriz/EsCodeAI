@@ -91,46 +91,11 @@ public sealed class LcwGptLlmClient : ILlmClient
         using (response)
         {
             var parser = new LcwGptStreamParser();
-            if (IsJson(response.Content.Headers.ContentType))
+            // LCW GPT often labels streaming Vercel AI SDK bodies as application/json or text/event-stream.
+            // Buffering the whole body waits for the connection to close, so the UI sits on "thinking" with no deltas.
+            await foreach (var chunk in ReadStreamChunksAsync(response, parser, request.ApiKeyPlaintext, ct))
             {
-                var text = await response.Content.ReadAsStringAsync(ct);
-                List<LlmStreamChunk> parsed;
-                try
-                {
-                    parsed = parser.ParseNonStreamingBody(text);
-                }
-                catch (LlmApiException ex)
-                {
-                    throw Scrub(ex, request.ApiKeyPlaintext);
-                }
-                foreach (var chunk in parsed)
-                {
-                    yield return chunk;
-                }
-            }
-            else
-            {
-                await using var stream = await response.Content.ReadAsStreamAsync(ct);
-                using var reader = new StreamReader(stream, Encoding.UTF8);
-                while (!ct.IsCancellationRequested)
-                {
-                    var line = await LlmHttpSender.ReadLineAsync(reader, ct);
-                    if (line is null) break;
-
-                    List<LlmStreamChunk> parsed;
-                    try
-                    {
-                        parsed = parser.ParseLine(line);
-                    }
-                    catch (LlmApiException ex)
-                    {
-                        throw Scrub(ex, request.ApiKeyPlaintext);
-                    }
-                    foreach (var chunk in parsed)
-                    {
-                        yield return chunk;
-                    }
-                }
+                yield return chunk;
             }
 
             ct.ThrowIfCancellationRequested();
@@ -168,34 +133,15 @@ public sealed class LcwGptLlmClient : ILlmClient
             throw new InvalidOperationException(HtmlInsteadOfJsonMessage);
         }
 
-        List<string> ids;
         try
         {
-            ids = LcwGptModelList.Parse(body);
+            return LcwGptModelList.ParseModels(body, provider.Id);
         }
         catch (JsonException)
         {
             throw new InvalidOperationException(
                 "LCW GPT model listesi okunamadı (beklenmeyen yanıt): " + Redact(LlmFailureLog.Sanitize(body), apiKey));
         }
-
-        var list = new List<LlmModelInfo>(ids.Count);
-        foreach (var id in ids)
-        {
-            var model = new LlmModelInfo
-            {
-                Id = id,
-                DisplayName = id,
-                ProviderId = provider.Id,
-                ContextWindow = KnownModelLimits.DefaultContextWindow,
-                MaxOutputTokens = KnownModelLimits.DefaultMaxOutputTokens,
-                SupportsTools = true,
-                SupportsStreaming = true
-            };
-            KnownModelLimits.ApplyTo(model);
-            list.Add(model);
-        }
-        return list;
     }
 
     public async Task<(bool Success, string Message, long LatencyMs)> TestConnectionAsync(
@@ -232,10 +178,112 @@ public sealed class LcwGptLlmClient : ILlmClient
         }
     }
 
-    private static bool IsJson(MediaTypeHeaderValue? contentType) =>
-        contentType?.MediaType is { } media &&
-        (media.Equals("application/json", StringComparison.OrdinalIgnoreCase) ||
-         media.EndsWith("+json", StringComparison.OrdinalIgnoreCase));
+    private static async IAsyncEnumerable<LlmStreamChunk> ReadStreamChunksAsync(
+        HttpResponseMessage response,
+        LcwGptStreamParser parser,
+        string? apiKey,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        while (!ct.IsCancellationRequested)
+        {
+            var line = await LlmHttpSender.ReadLineAsync(reader, ct);
+            if (line is null)
+            {
+                break;
+            }
+
+            foreach (var chunk in ParseBufferedSegments(parser, line, apiKey))
+            {
+                yield return chunk;
+            }
+        }
+    }
+
+    private static IEnumerable<LlmStreamChunk> ParseBufferedSegments(LcwGptStreamParser parser, string line, string? apiKey)
+    {
+        foreach (var segment in SplitDataStreamSegments(line))
+        {
+            List<LlmStreamChunk> parsed;
+            try
+            {
+                parsed = parser.ParseLine(segment);
+            }
+            catch (LlmApiException ex)
+            {
+                throw Scrub(ex, apiKey);
+            }
+
+            foreach (var chunk in parsed)
+            {
+                yield return chunk;
+            }
+        }
+    }
+
+    /// <summary>Splits a physical line that contains multiple Vercel data-stream records glued together.</summary>
+    private static IEnumerable<string> SplitDataStreamSegments(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) yield break;
+        var text = line.Trim();
+        if (text.StartsWith('{') && text.EndsWith('}'))
+        {
+            yield return text;
+            yield break;
+        }
+
+        if (text.StartsWith("data:", StringComparison.Ordinal))
+        {
+            yield return text;
+            yield break;
+        }
+
+        if (!ContainsGluedDataStreamRecords(text))
+        {
+            yield return text;
+            yield break;
+        }
+
+        var start = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != ':') continue;
+            var prefixLen = 0;
+            for (var j = i - 1; j >= start && prefixLen < 2; j--)
+            {
+                if (!char.IsAsciiLetterOrDigit(text[j])) break;
+                prefixLen++;
+            }
+            if (prefixLen is < 1 or > 2 || i - prefixLen < start) continue;
+            if (start < i - prefixLen)
+            {
+                yield return text[start..(i - prefixLen)];
+                start = i - prefixLen;
+            }
+        }
+
+        if (start < text.Length) yield return text[start..];
+    }
+
+    private static bool ContainsGluedDataStreamRecords(string text)
+    {
+        var matches = 0;
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] != ':' || i is 0) continue;
+            var prefixLen = 0;
+            for (var j = i - 1; j >= 0 && prefixLen < 2; j--)
+            {
+                if (!char.IsAsciiLetterOrDigit(text[j])) break;
+                prefixLen++;
+            }
+            if (prefixLen is < 1 or > 2) continue;
+            if (++matches > 1) return true;
+        }
+
+        return false;
+    }
 
     private static bool LooksLikeHtml(string body) => body.TrimStart().StartsWith('<');
 

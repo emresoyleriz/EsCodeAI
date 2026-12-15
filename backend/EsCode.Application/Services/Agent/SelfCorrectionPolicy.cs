@@ -35,6 +35,7 @@ public sealed class SelfCorrectionPolicy
             _toolCallParser.ContainsSubstantialCodeFence(turnText))
         {
             state.RetriedMissingWriteTool = true;
+            state.RetractLastTurnText = true;
             return Retry(state, turnText,
                 "SYSTEM ENFORCEMENT: You outputted code inside chat markdown instead of writing it to the project workspace! Call `batch_write_files`, `write_file`, or `edit_file` RIGHT NOW to save the complete working file(s) in the workspace, then reply with a 2-sentence confirmation.");
         }

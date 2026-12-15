@@ -192,6 +192,11 @@ public sealed class ShadowGitRunner
             // without it, listing and hashing thousands of files is many times slower. Other platforms ignore the key.
             "core.fscache=true",
             "core.preloadIndex=true",
+            // Whether a file changed since the last snapshot is judged by size and modification time only. Sync
+            // clients (OneDrive) and virus scanners touch the change time and attributes of files they did not
+            // change; trusting those made every snapshot re-read (and re-download) unchanged files.
+            "core.trustctime=false",
+            "core.checkStat=minimal",
             $"core.attributesFile={_emptyFile}",
             $"core.excludesFile={_emptyFile}",
             "commit.gpgsign=false",

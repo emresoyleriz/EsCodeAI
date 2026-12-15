@@ -128,8 +128,12 @@ internal static partial class LcwGptPromptLayout
 
         if (role == "assistant")
         {
-            // The assistant's own text may keep its tool-call markup; it still cannot close the turn or history.
-            text.Append(HistoryTag().Replace(m.Content, "&lt;"));
+            // When ToolCalls are already parsed into structured objects, strip any raw <tool_call> blocks
+            // from m.Content so each call is emitted once rather than duplicated.
+            var assistantContent = m.ToolCalls is { Count: > 0 }
+                ? Application.Services.Agent.ToolCallStreamFilter.Strip(m.Content).TrimEnd()
+                : m.Content;
+            text.Append(HistoryTag().Replace(assistantContent, "&lt;"));
             foreach (var call in m.ToolCalls ?? [])
             {
                 text.Append('\n').Append("<tool_call>").Append(FormatToolCall(call)).Append("</tool_call>");

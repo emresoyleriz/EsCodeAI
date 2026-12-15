@@ -31,12 +31,12 @@ describe('NewProviderForm', () => {
     expect(screen.getByLabelText('API Key')).toHaveAttribute('placeholder', expect.stringContaining('sk_'));
     expect(screen.getByLabelText('Default Model ID')).toHaveAttribute(
       'placeholder',
-      expect.stringContaining('gemini-3-pro-preview')
+      expect.stringContaining('gemini-2.5-pro')
     );
 
     await userEvent.type(screen.getByPlaceholderText(/Provider Name/), 'LCW GPT');
     await userEvent.type(url, 'https://lcwgpt-test.lcwaikiki.com');
-    await userEvent.type(screen.getByLabelText('Default Model ID'), 'gemini-3-pro-preview');
+    await userEvent.type(screen.getByLabelText('Default Model ID'), 'gemini-2.5-pro');
     await userEvent.type(screen.getByLabelText('API Key'), 'sk_test_value');
     await userEvent.click(screen.getByRole('button', { name: 'Save Provider' }));
 
@@ -46,7 +46,7 @@ describe('NewProviderForm', () => {
       kind: 2,
       baseUrl: 'https://lcwgpt-test.lcwaikiki.com',
       isLocal: false,
-      defaultModel: 'gemini-3-pro-preview'
+      defaultModel: 'gemini-2.5-pro'
     });
     expect(key).toBe('sk_test_value');
     expect(onDone).toHaveBeenCalled();

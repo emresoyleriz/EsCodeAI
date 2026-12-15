@@ -70,7 +70,7 @@ public sealed class AgentOrchestratorCharacterizationTests : IDisposable
         var actual = await RunAsync("plan", llm, "Design a todo app", "plan");
 
         AssertSequence(
-            "session subagent:Running checkpoint delta tool_start:save_plan tool_result:save_plan:ok delta subagent:Completed usage done " +
+            "session subagent:Running delta checkpoint tool_start:save_plan tool_result:save_plan:ok delta subagent:Completed usage done " +
             "| msgs=user,assistant | job=Completed | llmCalls=1",
             actual);
     }
@@ -168,7 +168,8 @@ public sealed class AgentOrchestratorCharacterizationTests : IDisposable
         var actual = await RunAsync("codefence", llm, "Create data.json", "agent");
 
         AssertSequence(
-            "session subagent:Running checkpoint delta tool_start:write_file tool_result:write_file:ok diff_created " +
+            // The pasted code is taken out of the chat again (text_replace) once the model is asked to write the file.
+            "session subagent:Running delta text_replace notice checkpoint tool_start:write_file tool_result:write_file:ok diff_created " +
             "delta tool_start:verify_changes tool_result:verify_changes:ok delta delta subagent:Completed usage done " +
             "| msgs=user,assistant | job=Completed | llmCalls=4",
             actual);
@@ -183,7 +184,7 @@ public sealed class AgentOrchestratorCharacterizationTests : IDisposable
         var actual = await RunAsync("ask", llm, "What is EsCode?", "ask");
 
         AssertSequence(
-            "session subagent:Running checkpoint delta subagent:Completed usage done | msgs=user,assistant | job=Completed | llmCalls=1",
+            "session subagent:Running delta checkpoint subagent:Completed usage done | msgs=user,assistant | job=Completed | llmCalls=1",
             actual);
     }
 
@@ -284,6 +285,8 @@ public sealed class AgentOrchestratorCharacterizationTests : IDisposable
         await foreach (var evt in orchestrator.RunChatTurnAsync(new ChatTurnRequest(
             sessionId, prompt, modeId, "local-lmstudio", "mock-model", workspace, ApprovedPlanPath: approvedPlanPath)))
         {
+            // A hint that depends on how fast the snapshot is on this machine, not part of the turn's sequence.
+            if (evt.Type == "checkpoint_wait") continue;
             parts.Add(Describe(evt));
         }
 

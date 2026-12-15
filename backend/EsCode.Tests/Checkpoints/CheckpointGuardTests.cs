@@ -155,16 +155,13 @@ public sealed class CheckpointGuardTests : IDisposable
     [Fact]
     public async Task GitTimeout_IsANotice_NotAnException()
     {
-        var options = new CheckpointStoreOptions { RootDirectory = Path.Combine(_host.TempDir, "slow-store"), GitTimeout = TimeSpan.FromMilliseconds(1) };
+        var options = new CheckpointStoreOptions { RootDirectory = Path.Combine(_host.TempDir, "slow-store"), GitTimeout = TimeSpan.Zero };
         var runner = new ShadowGitRunner(options);
 
         var failure = await Assert.ThrowsAsync<ShadowGitException>(async () =>
         {
-            // Enough work that a 1 ms budget cannot be met on any machine.
-            for (int i = 0; i < 20; i++)
-            {
-                await runner.RunAsync(new ShadowGitTarget(Path.Combine(options.RootDirectory, "none")), ["--version"]);
-            }
+            // A zero budget is over before git can answer; a 1 ms one was sometimes met on fast CI runners.
+            await runner.RunAsync(new ShadowGitTarget(Path.Combine(options.RootDirectory, "none")), ["--version"]);
         });
         Assert.Contains("timed out", failure.Message);
     }

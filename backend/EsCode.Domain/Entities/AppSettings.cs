@@ -42,6 +42,11 @@ public sealed class AppSettings
     public List<string> CommandAllowlist { get; set; } = new();
     public bool ApplyChangesImmediatelyWithCheckpoint { get; set; } = true;
     /// <summary>
+    /// Take a restore point of the workspace before each agent turn ("Buraya geri dön"). On by default; can be
+    /// turned off for very large or cloud-synced (OneDrive) folders where even the first snapshot takes long.
+    /// </summary>
+    public bool TurnCheckpointsEnabled { get; set; } = true;
+    /// <summary>
     /// Initial model round budget of a turn (effective range 18-40). Modes that can write files extend it by 25
     /// rounds at a time while the turn makes progress, up to <see cref="MaxModelRoundsPerTurn"/>; read-only
     /// modes (Plan, Ask, read-only custom modes) never extend it.

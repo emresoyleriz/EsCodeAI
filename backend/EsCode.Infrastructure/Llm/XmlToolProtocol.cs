@@ -20,6 +20,7 @@ internal static class XmlToolProtocol
         toolDoc.AppendLine("\n\n## Tool Calling Format");
         toolDoc.AppendLine("When you need to call a tool, emit an XML block in this exact format:");
         toolDoc.AppendLine("<tool_call>{\"name\": \"tool_name\", \"arguments\": {\"param\": \"value\"}}</tool_call>");
+        toolDoc.AppendLine("To create or change a file, put its content ONLY inside the write/edit tool call's arguments. Never show the code in your reply first (no ``` code block of a file you are about to write): the tool call alone writes it, and the user sees the change in the diff.");
         toolDoc.AppendLine("Available tools:");
         foreach (var t in tools)
         {

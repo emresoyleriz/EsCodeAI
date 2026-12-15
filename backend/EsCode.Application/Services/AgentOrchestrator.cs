@@ -18,6 +18,8 @@ namespace EsCode.Application.Services;
 /// </summary>
 public sealed class AgentOrchestrator : IAgentOrchestrator
 {
+    public const string CodeMovedToFileNotice = "Model kodu sohbete yazdı; sohbetten kaldırıldı ve dosyaya yazdırılıyor.";
+
     public const string RestoreInProgressMessage =
         "Bu çalışma alanında bir geri yükleme sürüyor; bittiğinde mesajı tekrar gönderin.";
 
@@ -132,21 +134,23 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         await _turnInitializer.PrepareContextAndJobAsync(state, ct);
         yield return new AgentStreamEvent("subagent", SubAgent: state.MainJob);
 
-        // Snapshot the workspace before anything in this turn can change it; a failed snapshot never stops the turn.
-        var capture = await _checkpointService.CaptureForTurnAsync(state.Session.Id, state.UserMessage.Id, state.OpenWorkspace, ct);
-        if (capture.Checkpoint is not null)
-        {
-            yield return new AgentStreamEvent("checkpoint", MessageId: state.UserMessage.Id, Checkpoint: capture.Checkpoint);
-        }
-        else if (capture.Notice is not null)
-        {
-            yield return new AgentStreamEvent("notice", Text: capture.Notice);
-        }
+        // Snapshot before tool calls can change files. It can take a long time on large OneDrive workspaces, so it
+        // runs in parallel with compaction / the first model round; the event is emitted before tools execute.
+        var pendingCheckpoint = new PendingTurnCheckpoint(state.Settings.TurnCheckpointsEnabled
+            // Not tied to the turn's cancellation: stopping the turn must not throw its restore point away.
+            ? _checkpointService.CaptureForTurnAsync(state.Session.Id, state.UserMessage.Id, state.OpenWorkspace, CancellationToken.None)
+            : Task.FromResult(new CheckpointCaptureResult()));
 
         string multitaskSynthesisContext = string.Empty;
         if (state.Mode.ModeType == AgentModeType.Multitask &&
             MultitaskCoordinator.ShouldSpawnSubAgents(state.UserPromptText, state.Workspace))
         {
+            // Sub-agents can use tools: the restore point must be taken before they start.
+            await foreach (var checkpointEvt in pendingCheckpoint.PublishWhenReadyAsync())
+            {
+                yield return checkpointEvt;
+            }
+
             await foreach (var subEvt in _multitaskCoordinator.RunAsync(
                 state.MainJob, state.UserPromptText, state.Workspace, state.Provider, state.ApiKey, state.ModelId, state.Settings, state.LinkedCt))
             {
@@ -167,6 +171,11 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         }
         if (state.WasCancelled)
         {
+            // Stopped: the restore point still counts when it is ready at once (a slow one lands in the list later).
+            await foreach (var checkpointEvt in pendingCheckpoint.PublishIfReadyAsync())
+            {
+                yield return checkpointEvt;
+            }
             await _turnRecorder.RecordCancelledAsync(state);
             yield return new AgentStreamEvent("subagent", SubAgent: state.MainJob);
             yield break;
@@ -178,6 +187,7 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
         {
             for (int iteration = 0; iteration < state.MaxIterations; iteration++)
             {
+                var textMark = state.FullAssistantText.Length;
                 var turn = new LlmTurnResult();
                 await foreach (var evt in _llmTurnStreamer.StreamAsync(state, turn))
                 {
@@ -186,6 +196,11 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
                 if (state.WasCancelled)
                 {
+                    // Stopped: the restore point still counts when it is ready at once (a slow one lands in the list later).
+                    await foreach (var checkpointEvt in pendingCheckpoint.PublishIfReadyAsync())
+                    {
+                        yield return checkpointEvt;
+                    }
                     await _turnRecorder.RecordCancelledAsync(state);
                     yield return new AgentStreamEvent("subagent", SubAgent: state.MainJob);
                     yield break;
@@ -193,6 +208,12 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
 
                 if (turn.Error is not null)
                 {
+                    // The restore point was taken for this turn; it stays usable even though the model failed.
+                    await foreach (var checkpointEvt in pendingCheckpoint.PublishWhenReadyAsync())
+                    {
+                        yield return checkpointEvt;
+                    }
+
                     await _turnRecorder.RecordStreamErrorAsync(state, turn.Error);
                     yield return new AgentStreamEvent("subagent", SubAgent: state.MainJob);
                     yield return new AgentStreamEvent("error", Text: turn.Error.UserMessage, Error: turn.Error);
@@ -200,9 +221,26 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 }
 
                 var toolCalls = _toolCallParser.ResolveToolCalls(turn.ToolCalls, turn.Content);
+                if (toolCalls.Count > 0)
+                {
+                    await foreach (var checkpointEvt in pendingCheckpoint.PublishWhenReadyAsync())
+                    {
+                        yield return checkpointEvt;
+                    }
+                }
+
                 if (toolCalls.Count == 0)
                 {
                     var (action, notice) = _selfCorrectionPolicy.Apply(state, turn.Content, iteration);
+                    if (state.RetractLastTurnText)
+                    {
+                        // The model pasted the code into the chat instead of writing the file; it is now asked to
+                        // write it. Take the pasted code out of the chat so it is not shown (and saved) twice.
+                        state.RetractLastTurnText = false;
+                        state.FullAssistantText.Length = Math.Min(textMark, state.FullAssistantText.Length);
+                        yield return new AgentStreamEvent("text_replace", Text: state.FullAssistantText.ToString());
+                        yield return new AgentStreamEvent("notice", Text: CodeMovedToFileNotice);
+                    }
                     if (notice is not null)
                     {
                         yield return state.AppendDelta(notice);
@@ -239,12 +277,22 @@ public sealed class AgentOrchestrator : IAgentOrchestrator
                 if (state.StoppedByLoopGuard) break;
             }
 
+            await foreach (var checkpointEvt in pendingCheckpoint.PublishWhenReadyAsync())
+            {
+                yield return checkpointEvt;
+            }
+
             await foreach (var evt in _llmTurnStreamer.StreamBudgetWrapUpAsync(state))
             {
                 yield return evt;
             }
             if (state.WasCancelled)
             {
+                // Stopped: the restore point still counts when it is ready at once (a slow one lands in the list later).
+                await foreach (var checkpointEvt in pendingCheckpoint.PublishIfReadyAsync())
+                {
+                    yield return checkpointEvt;
+                }
                 await _turnRecorder.RecordCancelledAsync(state);
                 yield return new AgentStreamEvent("subagent", SubAgent: state.MainJob);
                 yield break;

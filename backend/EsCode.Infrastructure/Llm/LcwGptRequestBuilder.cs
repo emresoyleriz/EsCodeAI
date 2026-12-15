@@ -14,14 +14,28 @@ internal static class LcwGptRequestBuilder
 {
     public const string MessagePath = "/api/service/message";
     public const string ModelsPath = "/api/service/models";
+    public const string DefaultModelKey = "gemini-2.5-pro";
 
-    /// <summary>Host root of the gateway: trimmed, without a trailing '/' or a '/v1' suffix.</summary>
+    private static readonly string[] KnownSuffixes =
+    [
+        "/api/service/message",
+        "/api/service/models",
+        "/api/service",
+        "/landing",
+        "/v1"
+    ];
+
+    /// <summary>Host root of the gateway: trimmed, without a trailing '/' or endpoint/landing suffix.</summary>
     public static string ResolveApiRoot(string? baseUrl)
     {
         var root = (baseUrl ?? string.Empty).Trim().TrimEnd('/');
-        if (root.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+        foreach (var suffix in KnownSuffixes)
         {
-            root = root[..^3].TrimEnd('/');
+            if (root.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                root = root[..^suffix.Length].TrimEnd('/');
+                break;
+            }
         }
         return root;
     }
@@ -33,10 +47,13 @@ internal static class LcwGptRequestBuilder
         int maxPromptChars = LcwGptPromptLayout.DefaultMaxPromptChars)
     {
         var (systemPrompt, message) = LcwGptPromptLayout.SplitPrompt(request.Messages, nonce, maxPromptChars);
+        var modelKey = !string.IsNullOrWhiteSpace(request.ModelId)
+            ? request.ModelId
+            : (!string.IsNullOrWhiteSpace(request.Provider.DefaultModel) ? request.Provider.DefaultModel : DefaultModelKey);
         var payload = new Dictionary<string, object?>
         {
             ["message"] = message,
-            ["modelKey"] = request.ModelId,
+            ["modelKey"] = modelKey,
             ["systemPrompt"] = systemPrompt,
             ["temperature"] = request.Temperature
         };
@@ -50,6 +67,7 @@ internal static class LcwGptRequestBuilder
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         };
         httpReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+        httpReq.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/plain"));
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
             httpReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);

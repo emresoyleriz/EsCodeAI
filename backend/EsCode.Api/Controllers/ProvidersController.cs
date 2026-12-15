@@ -73,7 +73,10 @@ public sealed class ProvidersController : ControllerBase
                 if (string.IsNullOrWhiteSpace(provider.DefaultModel) ||
                     models.All(m => !string.Equals(m.Id, provider.DefaultModel, StringComparison.OrdinalIgnoreCase)))
                 {
-                    provider.DefaultModel = models[0].Id;
+                    var preferred = provider.Kind == Domain.Enums.LlmProviderKind.LcwGpt
+                        ? models.FirstOrDefault(m => string.Equals(m.Id, "gemini-2.5-pro", StringComparison.OrdinalIgnoreCase))
+                        : null;
+                    provider.DefaultModel = preferred?.Id ?? models[0].Id;
                 }
                 await _settingsService.SaveProviderAsync(provider, null, ct);
             }

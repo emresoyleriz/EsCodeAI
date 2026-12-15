@@ -89,6 +89,19 @@ public sealed class LcwGptLlmClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Stream_ApplicationJson_WithVercelNewlineStream_IsReadLineByLine()
+    {
+        _handler.EnqueueResponse(_ => Ok(
+            "f:{\"messageId\":\"m\"}\n0:\"Mer\"\n0:\"haba\"\nd:{\"finishReason\":\"stop\",\"usage\":{\"promptTokens\":4,\"completionTokens\":2}}\n",
+            "application/json"));
+
+        var chunks = await CollectAsync(Client().StreamChatAsync(Request()));
+
+        Assert.Equal("Merhaba", string.Concat(chunks.Select(c => c.ContentDelta)));
+        Assert.Equal("stop", Assert.Single(chunks, c => c.FinishReason is not null).FinishReason);
+    }
+
+    [Fact]
     public async Task Stream_SseDataLines_AreParsed()
     {
         _handler.EnqueueSse("data: {\"choices\":[{\"delta\":{\"content\":\"token\"}}]}\n\ndata: [DONE]\n\n");
@@ -235,6 +248,69 @@ public sealed class LcwGptLlmClientTests : IDisposable
         Assert.Equal(FakeKey, seen.Headers.Authorization!.Parameter);
         Assert.Equal(["gemini-3-pro-preview", "gpt-5"], models.Select(m => m.Id).ToArray());
         Assert.All(models, m => Assert.Equal("lcw", m.ProviderId));
+    }
+
+    [Fact]
+    public async Task DiscoverModels_SkipsNonChatAndInactiveModels_AndReadsMetadata()
+    {
+        const string payload = """
+            {
+              "models": [
+                {
+                  "modelKey": "gemini-2.5-pro",
+                  "displayName": "Gemini Pro 2.5",
+                  "category": "reasoning",
+                  "isActive": true,
+                  "maxChatLength": 200000,
+                  "maxMessageOutputTokens": 32000,
+                  "inputTokenPrice": 1.25,
+                  "outputTokenPrice": 10,
+                  "supportsVision": true
+                },
+                {
+                  "modelKey": "embedding-default",
+                  "displayName": "Embedding",
+                  "category": "embedding",
+                  "isActive": true
+                },
+                {
+                  "modelKey": "image-generation",
+                  "displayName": "Image Generation",
+                  "category": "image-generation",
+                  "isActive": true
+                },
+                {
+                  "modelKey": "retired-model",
+                  "displayName": "Retired",
+                  "category": "fast",
+                  "isActive": false
+                },
+                {
+                  "modelKey": "lcwai-risk-analizi",
+                  "displayName": "LCW Risk Analizi",
+                  "category": "custom",
+                  "isActive": true,
+                  "maxChatLength": 200000,
+                  "maxMessageOutputTokens": 16000,
+                  "supportsVision": false
+                }
+              ]
+            }
+            """;
+        _handler.EnqueueResponse(_ => Ok(payload, "application/json"));
+
+        var models = await Client().DiscoverModelsAsync(Provider(), FakeKey);
+
+        Assert.Equal(["gemini-2.5-pro", "lcwai-risk-analizi"], models.Select(m => m.Id).ToArray());
+        var gemini = models[0];
+        Assert.Equal("Gemini Pro 2.5", gemini.DisplayName);
+        Assert.True(gemini.SupportsVision);
+        Assert.Equal(1.25m, gemini.InputPricePerMTok);
+        Assert.Equal(10m, gemini.OutputPricePerMTok);
+        var custom = models[1];
+        Assert.Equal("LCW Risk Analizi", custom.DisplayName);
+        Assert.Equal(200_000, custom.ContextWindow);
+        Assert.Equal(16_000, custom.MaxOutputTokens);
     }
 
     [Fact]

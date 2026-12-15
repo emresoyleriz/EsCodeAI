@@ -92,6 +92,8 @@ export interface AppSettings
   requireApprovalForMutatingCommands: boolean;
   commandAllowlist: string[];
   applyChangesImmediatelyWithCheckpoint: boolean;
+  /** Restore point before each agent turn; missing (older backend) means on. */
+  turnCheckpointsEnabled?: boolean;
   /** Initial model round budget of a turn (effective 18-40); read-only modes never extend it. */
   maxToolIterations: number;
   /** Hard cap on model round-trips in one turn (1-500, default 120). */
@@ -387,6 +389,8 @@ export interface AgentStreamEvent {
     | 'compaction'
     | 'compaction_failed'
     | 'checkpoint'
+    | 'checkpoint_wait'
+    | 'text_replace'
     | 'todos'
     | 'hook'
     | 'error'

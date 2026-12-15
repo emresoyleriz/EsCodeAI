@@ -23,6 +23,9 @@ public sealed class LcwGptRequestBuilderTests
     [InlineData("  https://lcwgpt-test.lcwaikiki.com/v1  ", "https://lcwgpt-test.lcwaikiki.com")]
     [InlineData("https://lcwgpt-test.lcwaikiki.com/v1/", "https://lcwgpt-test.lcwaikiki.com")]
     [InlineData("https://lcwgpt-test.lcwaikiki.com/V1", "https://lcwgpt-test.lcwaikiki.com")]
+    [InlineData("https://lcwgpt-test.lcwaikiki.com/api/service/message", "https://lcwgpt-test.lcwaikiki.com")]
+    [InlineData("https://lcwgpt-test.lcwaikiki.com/api/service/models/", "https://lcwgpt-test.lcwaikiki.com")]
+    [InlineData("https://lcwgpt-test.lcwaikiki.com/landing", "https://lcwgpt-test.lcwaikiki.com")]
     [InlineData("https://gw.test/proxy", "https://gw.test/proxy")]
     [InlineData(null, "")]
     public void ResolveApiRoot_DropsTrailingSlashAndV1(string? baseUrl, string expected)
@@ -211,5 +214,19 @@ public sealed class LcwGptRequestBuilderTests
         Assert.Equal("gemini-3-pro-preview", body.GetProperty("modelKey").GetString());
         Assert.StartsWith("Sys\n\n", body.GetProperty("systemPrompt").GetString(), StringComparison.Ordinal);
         Assert.Equal(0.4, body.GetProperty("temperature").GetDouble());
+    }
+
+    [Fact]
+    public void AssistantTurnWithRawToolCallMarkupAndParsedToolCalls_DoesNotDuplicateToolCallBlock()
+    {
+        var rawTurn = "Dosyayı okuyorum.\n<tool_call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.cs\"}}</tool_call>";
+        var (_, message) = Split(
+            new LlmChatMessage("user", "a.cs oku"),
+            new LlmChatMessage("assistant", rawTurn, ToolCalls: [new LlmToolCall("c1", "read_file", "{\"path\":\"a.cs\"}")]),
+            new LlmChatMessage("tool", "class A {}", ToolCallId: "c1", Name: "read_file"));
+
+        var occurrences = System.Text.RegularExpressions.Regex.Count(message, "<tool_call>");
+        Assert.Equal(1, occurrences);
+        Assert.Contains("Dosyayı okuyorum.\n<tool_call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.cs\"}}</tool_call>", message, StringComparison.Ordinal);
     }
 }

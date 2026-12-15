@@ -186,6 +186,23 @@ describe('reduceStreamEvent', () => {
     expect(run([{ type: 'error', text: 'x' }], waiting).retryStatus).toBeNull();
   });
 
+  it('text_replace: replaces the streamed answer text', () => {
+    const s = run([
+      { type: 'delta', text: 'Kod:\n```ts\nx\n```' },
+      { type: 'text_replace', text: '' }
+    ]);
+    expect(s.streamingText).toBe('');
+  });
+
+  it('checkpoint_wait: says why tools wait until the restore point (or any other event) arrives', () => {
+    const text = 'Geri dönüş noktası hazırlanıyor…';
+    const waiting = run([{ type: 'checkpoint_wait', text }]);
+    expect(waiting.waitStatus).toBe(text);
+    expect(run([{ type: 'checkpoint_wait' }]).waitStatus).toBeNull();
+    expect(run([{ type: 'checkpoint', messageId: 'm1' }], waiting).waitStatus).toBeNull();
+    expect(run([{ type: 'delta', text: 'x' }], waiting).waitStatus).toBeNull();
+  });
+
   it('compaction_start / compaction: marks the summary call as running, then as finished', () => {
     const running = run([{ type: 'compaction_start' }]);
     expect(running.isCompacting).toBe(true);

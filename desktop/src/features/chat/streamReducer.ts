@@ -55,6 +55,8 @@ export interface ChatStreamState {
   streamError: AgentErrorInfo | null;
   /** Set while the backend waits before re-sending a failed model request; cleared by the next event. */
   retryStatus: AgentRetryInfo | null;
+  /** Set while tools wait for a slow restore point (large / OneDrive folders); cleared by the next event. */
+  waitStatus: string | null;
   /** True while the backend summarises older messages (before a turn, or on the manual action). */
   isCompacting: boolean;
   /** Reported by the latest `usage` event or manual compaction; null until then (stored messages are used instead). */
@@ -79,6 +81,7 @@ export const initialStreamState: ChatStreamState = {
   turnUsage: null,
   streamError: null,
   retryStatus: null,
+  waitStatus: null,
   isCompacting: false,
   contextUsage: null,
   streamDone: false,
@@ -100,6 +103,7 @@ export function beginStream<S extends ChatStreamState>(state: S, sessionId: stri
     turnUsage: null,
     streamError: null,
     retryStatus: null,
+    waitStatus: null,
     isCompacting: false,
     streamDone: false,
     stopReason: null,
@@ -125,8 +129,11 @@ export function reduceStreamEvent<S extends ChatStreamState>(state: S, evt: Agen
   if (evt.type === 'retrying') {
     return evt.retry ? { ...state, retryStatus: evt.retry } : state;
   }
-  // Any other event means the request got through (or the turn ended): the retry indicator goes away.
-  const next = state.retryStatus ? { ...state, retryStatus: null } : state;
+  if (evt.type === 'checkpoint_wait') {
+    return evt.text ? { ...state, waitStatus: evt.text } : state;
+  }
+  // Any other event means the request got through (or the turn ended): the retry / wait indicators go away.
+  const next = state.retryStatus || state.waitStatus ? { ...state, retryStatus: null, waitStatus: null } : state;
   return reduceTurnEvent(next, evt);
 }
 
@@ -137,6 +144,9 @@ export function toErrorInfo(text: string, kind: AgentErrorInfo['kind'] = 'Unknow
 
 function reduceTurnEvent<S extends ChatStreamState>(state: S, evt: AgentStreamEvent): S {
   switch (evt.type) {
+    case 'text_replace':
+      // The backend took text back out of the answer (code the model pasted into the chat is written to a file).
+      return { ...state, streamingText: evt.text ?? '' };
     case 'session':
       return evt.text ? { ...state, resolvedSessionId: evt.text } : state;
     case 'reasoning':
