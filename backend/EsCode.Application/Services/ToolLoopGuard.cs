@@ -29,8 +29,18 @@ public sealed class ToolLoopGuard
     public string? StuckReason { get; private set; }
     /// <summary>Machine-readable counterpart of <see cref="StuckReason"/>: one of <see cref="TurnStopReasons"/>.</summary>
     public string? StuckKind { get; private set; }
+    /// <summary>One-shot recovery hint injected before a repeated tool call hits the hard loop ceiling.</summary>
+    public string? SoftRecoveryHint { get; private set; }
+    public bool BatchWriteCircuitBroken { get; private set; }
     public bool HasRecentForwardProgress => !IsStuck && _iterationsSinceLastDistinctAction < 4;
     public int TotalDistinctActions { get; private set; }
+
+    public string? ConsumeSoftRecoveryHint()
+    {
+        var hint = SoftRecoveryHint;
+        SoftRecoveryHint = null;
+        return hint;
+    }
 
     public void RecordIterationCalls(
         IReadOnlyList<(string ToolName, string ArgumentsJson, bool Allowed, bool Success, string? ModifiedPath, string? ProposedSha256)> outcomes)
@@ -89,6 +99,22 @@ public sealed class ToolLoopGuard
             {
                 TriggerStuck(TurnStopReasons.RepeatedToolCall, $"Sonsuz döngü koruması: '{item.ToolName}' aracı aynı parametrelerle art arda {newCount} kez tekrarlandı.");
                 return;
+            }
+            if (newCount == _limits.MaxRepeatedToolCalls - 1)
+            {
+                if (item.ToolName.Equals("batch_write_files", StringComparison.OrdinalIgnoreCase))
+                {
+                    BatchWriteCircuitBroken = true;
+                    SoftRecoveryHint =
+                        "SYSTEM RECOVERY: You already called 'batch_write_files' twice with the same arguments. " +
+                        "Do NOT call 'batch_write_files' again! Switch to calling 'write_file' for ONE file at a time (starting with the next uncreated file).";
+                }
+                else
+                {
+                    SoftRecoveryHint =
+                        $"SYSTEM RECOVERY: You already called '{item.ToolName}' twice with identical arguments. " +
+                        "Do NOT repeat the exact same call — change your parameters, try a different tool, or move on to the next step.";
+                }
             }
 
             // Rule 1b: Even across file edits, if a failing command (e.g. npm run build) keeps producing the

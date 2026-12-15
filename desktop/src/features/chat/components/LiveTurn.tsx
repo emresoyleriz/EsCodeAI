@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ToolResultCards } from '../../codeGraph/components/ToolResultCards';
 import { HookRunLines } from '../../hooks/components/HookRunLines';
 import { useEditorStore } from '../../editor/store';
 import { useChatStore } from '../store';
+import { currentTodos } from '../todos';
 import { DiffCard } from './DiffCard';
 import { MessageContentRenderer } from './MessageContent';
+import { TodoListPanel } from './TodoListPanel';
 import { retryStatusText } from './retryStatusText';
 import { WorkTraceCollapsible } from './WorkTrace';
 
@@ -34,6 +36,11 @@ export const LiveTurn: React.FC = () => {
   const waitStatus = useChatStore((s) => s.waitStatus);
   const isCompacting = useChatStore((s) => s.isCompacting);
   const hookRuns = useChatStore((s) => s.hookRuns);
+  const liveTodos = useChatStore((s) => s.liveTodos);
+  const sessionMessages = useChatStore((s) => s.activeSession?.messages);
+  const storedTodos = useMemo(() => currentTodos(sessionMessages), [sessionMessages]);
+  const todos = liveTodos ?? storedTodos;
+  const pendingDiffs = useEditorStore((s) => s.pendingDiffs);
   const editor = useEditorStore.getState();
   const openFile = (path: string) => void editor.openFile(path);
   const applyCode = editor.applyCodeBlock;
@@ -41,6 +48,7 @@ export const LiveTurn: React.FC = () => {
 
   return (
     <div className="assistant-turn">
+      {todos && todos.length > 0 && <TodoListPanel items={todos} />}
       <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11.5, color: '#aeaeb2' }}>
         <span className="live-pulse-dot" />
         <span role="status" data-retrying={retryStatus ? 'true' : undefined}>
@@ -74,7 +82,7 @@ export const LiveTurn: React.FC = () => {
       {streamingDiffs.length > 0 && (
         <DiffCard
           diffs={streamingDiffs}
-          pendingDiffs={streamingDiffs}
+          pendingDiffs={pendingDiffs}
           onInspectDiff={editor.inspectPendingDiff}
           onOpenFile={openFile}
           onAcceptDiff={editor.acceptDiff}

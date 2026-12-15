@@ -4,6 +4,7 @@ import { LSP_MARKER_OWNER, toMarkers } from '../../diagnostics/markers';
 import { selectFileDiagnostics, useDiagnosticsStore } from '../../diagnostics/store';
 import { tryLocate } from '../../explorer/roots';
 import { useWorkspaceStore, workspaceRoots } from '../../explorer/store';
+import { toMonacoModelPath } from '../language';
 
 export interface MountedMonaco {
   editor: Monaco.editor.IStandaloneCodeEditor;
@@ -20,7 +21,7 @@ export function useDiagnosticMarkers(mounted: MountedMonaco | null, activePath: 
     const { editor, monaco } = mounted;
     const apply = () => {
       // The model of the address, as @monaco-editor/react keys it: independent of when the editor swaps models.
-      const model = monaco.editor.getModel(monaco.Uri.parse(activePath));
+      const model = monaco.editor.getModel(monaco.Uri.parse(toMonacoModelPath(activePath)));
       if (!model || model.isDisposed()) return;
       const loc = tryLocate(workspaceRoots(), activePath);
       const diagnostics = loc ? selectFileDiagnostics(useDiagnosticsStore.getState(), loc.root.path, loc.rel) : [];

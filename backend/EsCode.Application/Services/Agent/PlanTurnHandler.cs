@@ -121,7 +121,8 @@ APPROVED PLAN TO IMPLEMENT ({state.ApprovedPlanPath}):
             (stoppedEarly && !hasClosingAnswer) ||
             state.StopReason == TurnStopReasons.EmptyResponse ||
             state.WasCancelled ||
-            string.IsNullOrWhiteSpace(state.Workspace))
+            string.IsNullOrWhiteSpace(state.Workspace) ||
+            state.ExecutedTools.Any(t => t.ToolName is "ask_user_question" or "save_plan" && t.Success))
         {
             yield break;
         }

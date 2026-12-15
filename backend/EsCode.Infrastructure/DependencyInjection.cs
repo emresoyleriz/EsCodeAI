@@ -140,6 +140,8 @@ public static class DependencyInjection
         services.AddSingleton<IToolHandler, CodeDependentsTool>();
         services.AddSingleton<IToolHandler, CodeGraphTool>();
         services.AddSingleton<IToolHandler, UpdateTodosTool>();
+        services.AddSingleton<IToolHandler, AskUserQuestionTool>();
+        services.AddSingleton<IToolHandler, SavePlanTool>();
         services.AddSingleton<IToolHandler, GetDiagnosticsTool>();
         // IDE customisations (skills, slash commands, rules, hooks): the same write path and approvals as write_file.
         services.AddSingleton<EsCode.Infrastructure.Tools.Customization.CustomizationFileWriter>();

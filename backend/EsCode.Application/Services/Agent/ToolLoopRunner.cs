@@ -152,6 +152,10 @@ public sealed class ToolLoopRunner : IToolLoopRunner
                 $"\n\n> 🛑 **{state.LoopGuard.StuckReason}** Yapılan değişiklikler korunarak işlem güvenli şekilde durduruldu.");
             yield break;
         }
+        if (state.LoopGuard.ConsumeSoftRecoveryHint() is { } recoveryHint)
+        {
+            state.LlmMessages.Add(new LlmChatMessage("user", recoveryHint));
+        }
 
         if (state.Request.Background is { } background &&
             state.TotalPromptTokens + state.TotalCompletionTokens >= background.TokenBudget)

@@ -40,6 +40,8 @@ export function describeToolLive(tool: ToolExecutionRecord): { verb: string; tar
     }
     case 'save_plan':
       return { verb: 'Saved Plan', target: target || 'plans/' };
+    case 'ask_user_question':
+      return { verb: 'Asking', target: 'netleştirme soruları' };
     case 'update_plan':
       return { verb: 'Completed Plan', target: target || 'plans/' };
     case 'read_file':

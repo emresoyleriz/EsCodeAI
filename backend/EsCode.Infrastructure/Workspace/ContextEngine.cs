@@ -8,6 +8,7 @@ public sealed class ContextEngine : IContextEngine
 {
     private readonly IWorkspaceService _workspaceService;
     private readonly IGitService _gitService;
+    private readonly ICodeIndexService? _codeIndex;
 
     private static readonly Regex MentionRegex = new(
         @"@(Git|Problems|Terminal|[A-Za-z0-9_\-./\\]+\.[A-Za-z0-9]+)",
@@ -20,14 +21,18 @@ public sealed class ContextEngine : IContextEngine
     private static readonly HashSet<string> StopWords = new(StringComparer.OrdinalIgnoreCase)
     {
         "the", "and", "for", "with", "this", "that", "from", "into", "create", "write", "make", "update", "fix",
-        "add", "code", "file", "app", "application", "bir", "için", "ile", "olan", "yaz", "yap", "ekle", "düzelt",
-        "güncelle", "oluştur", "uygulama", "kod", "dosya", "projeye", "basit", "güzel", "daha", "gelişmiş"
+        "add", "code", "file", "app", "application", "hello", "hey", "thanks", "thank", "please", "what", "how", "why",
+        "bir", "için", "ile", "olan", "yaz", "yap", "ekle", "düzelt", "güncelle", "oluştur", "uygulama", "kod", "dosya",
+        "projeye", "basit", "güzel", "daha", "gelişmiş", "merhaba", "selam", "nasılsın", "nasilsin", "teşekkürler",
+        "tesekkurler", "tamam", "evet", "hayır", "hayir", "günaydın", "gunaydin", "iyi", "lütfen", "lutfen", "nedir",
+        "nasıl", "nasil", "neden", "niye"
     };
 
-    public ContextEngine(IWorkspaceService workspaceService, IGitService gitService)
+    public ContextEngine(IWorkspaceService workspaceService, IGitService gitService, ICodeIndexService? codeIndex = null)
     {
         _workspaceService = workspaceService;
         _gitService = gitService;
+        _codeIndex = codeIndex;
     }
 
     public async Task<(string EnrichedContextBlock, List<string> ResolvedRefs)> BuildContextAsync(
@@ -177,14 +182,32 @@ public sealed class ContextEngine : IContextEngine
 
             if (candidateKeywords.Count > 0)
             {
-                // Single-pass indexed search across all candidate keywords simultaneously!
-                var hits = await _workspaceService.SearchManyInWorkspaceAsync(workspaceRoot, candidateKeywords, maxResults: 16, ct);
-                var autoHits = hits
-                    .Where(h => !includedFiles.Contains(h.RelativePath))
-                    .Select(h => $"{h.RelativePath}:{h.LineNumber}: {h.LinePreview}")
-                    .Distinct()
-                    .Take(12)
-                    .ToList();
+                List<string> autoHits;
+                if (_codeIndex is not null && _codeIndex.HasIndex(workspaceRoot))
+                {
+                    var symbolHits = new List<string>();
+                    foreach (var kw in candidateKeywords)
+                    {
+                        var syms = _codeIndex.SearchSymbols(workspaceRoot, kw, 6);
+                        foreach (var s in syms)
+                        {
+                            if (!includedFiles.Contains(s.Path))
+                                symbolHits.Add($"{s.Path}:{s.StartLine}: [{s.Kind}] {s.Name}");
+                        }
+                    }
+                    autoHits = symbolHits.Distinct().Take(12).ToList();
+                }
+                else
+                {
+                    // Single-pass indexed search across all candidate keywords simultaneously!
+                    var hits = await _workspaceService.SearchManyInWorkspaceAsync(workspaceRoot, candidateKeywords, maxResults: 16, ct);
+                    autoHits = hits
+                        .Where(h => !includedFiles.Contains(h.RelativePath))
+                        .Select(h => $"{h.RelativePath}:{h.LineNumber}: {h.LinePreview}")
+                        .Distinct()
+                        .Take(12)
+                        .ToList();
+                }
 
                 if (autoHits.Count > 0)
                 {

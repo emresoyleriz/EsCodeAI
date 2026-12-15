@@ -1,5 +1,18 @@
 import React, { useState } from 'react';
-import { Activity, Check, Copy, FileCode2, History, Layers, Play, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react';
+import {
+  Activity,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  FileCode2,
+  History,
+  Layers,
+  Play,
+  RotateCcw,
+  ThumbsDown,
+  ThumbsUp
+} from 'lucide-react';
 import { formatRelativeTime } from '../../../shared/helpers/time';
 import type { ChatMessage } from '../../../types/api';
 import { ToolResultCards } from '../../codeGraph/components/ToolResultCards';
@@ -9,6 +22,7 @@ import { ForkAction } from '../fork/ForkAction';
 import { approvedPlanPathOf, lastUserMessage } from '../messages';
 import { useChatStore } from '../store';
 import { type InspectorTab, TurnInspectorDialog } from '../traces/TurnInspectorDialog';
+import { ClarificationCard, hasClarificationQuestions } from './ClarificationCard';
 import { DiffCard } from './DiffCard';
 import { MessageContentRenderer } from './MessageContent';
 import { WorkTraceCollapsible } from './WorkTrace';
@@ -52,9 +66,15 @@ const UserMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = ({ msg
   </div>
 );
 
+function extractPlanTitle(content: string): string {
+  const heading = content.match(/^#{1,3}\s+(.+)$/m);
+  return heading ? heading[1].trim() : 'Uygulama Planı Hazır';
+}
+
 const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = ({ msg, isStreaming }) => {
   const pendingDiffs = useEditorStore((s) => s.pendingDiffs);
   const [copied, setCopied] = useState(false);
+  const [showFullPlanInChat, setShowFullPlanInChat] = useState(false);
   const [inspector, setInspector] = useState<InspectorTab | null>(null);
   const editor = useEditorStore.getState();
   const store = useChatStore.getState();
@@ -66,6 +86,10 @@ const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = (
   const applyCode = editor.applyCodeBlock;
   const knownFiles = new Set<string>((msg.createdDiffs ?? []).map((d) => d.relativePath.toLowerCase()));
   const approvedPlanPath = approvedPlanPathOf(msg);
+  // Keep saved Plan Cards stable even when a new turn starts streaming (Madde 5).
+  const hasSavedPlanCard = msg.modeId === 'plan' && Boolean(approvedPlanPath);
+  // When the model saved the plan via `save_plan` tool and wrote a concise chat summary (<900 chars), show the summary cleanly.
+  const hasConcisePlanSummary = hasSavedPlanCard && msg.content.trim().length > 0 && msg.content.trim().length < 900 && !msg.content.trim().startsWith('# Implementation Plan');
 
   return (
     <div className="assistant-turn">
@@ -79,13 +103,86 @@ const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = (
       {/* Results that are more than text: the code graph card */}
       <ToolResultCards tools={msg.toolCalls ?? []} />
 
-      {/* Clean Markdown Prose + Closed Code Blocks */}
-      <MessageContentRenderer
-        content={msg.content}
-        knownFiles={knownFiles}
-        onOpenFile={openFile}
-        onApplyCode={applyCode}
+      {/* Interactive clarification questions in Plan mode (Madde 2) */}
+      <ClarificationCard
+        tools={msg.toolCalls ?? []}
+        disabled={isStreaming}
+        onSubmitAnswers={(answerText) => chat.sendMessage(answerText, [], 'plan')}
       />
+
+      {/* When a plan was saved to plans/*.md, show a compact Plan Card (and concise summary if model provided one) */}
+      {hasSavedPlanCard && approvedPlanPath ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {hasConcisePlanSummary && (
+            <MessageContentRenderer
+              content={msg.content}
+              knownFiles={knownFiles}
+              onOpenFile={openFile}
+              onApplyCode={applyCode}
+            />
+          )}
+          <div
+            style={{
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 8,
+              background: 'var(--bg-elevated)',
+              padding: '10px 12px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--text-primary)' }}>
+                {extractPlanTitle(msg.content)}
+              </span>
+              <button
+                type="button"
+                className="btn"
+                style={{ fontSize: 11, padding: '2px 7px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                onClick={() => openFile(approvedPlanPath)}
+                title="Plan dosyasını editörde aç"
+              >
+                <FileCode2 size={11} /> {approvedPlanPath}
+              </button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+              Plan dosyası oluşturuldu ve editörde incelenmeye hazır. Onayladığınızda doğrudan uygulamaya geçebilirsiniz.
+            </div>
+            {!hasConcisePlanSummary && (
+              <div>
+                <button
+                  type="button"
+                  className="work-status-trigger"
+                  style={{ fontSize: 11.5 }}
+                  onClick={() => setShowFullPlanInChat((v) => !v)}
+                >
+                  {showFullPlanInChat ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  <span>{showFullPlanInChat ? 'Plan içeriğini gizle' : 'Plan içeriğini sohbette göster'}</span>
+                </button>
+                {showFullPlanInChat && (
+                  <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border-subtle)' }}>
+                    <MessageContentRenderer
+                      content={msg.content}
+                      knownFiles={knownFiles}
+                      onOpenFile={openFile}
+                      onApplyCode={applyCode}
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Clean Markdown Prose + Closed Code Blocks */
+        <MessageContentRenderer
+          content={msg.content}
+          knownFiles={knownFiles}
+          onOpenFile={openFile}
+          onApplyCode={applyCode}
+        />
+      )}
 
       {/* "1 file changed +480 -0 >   [Review]" */}
       {msg.createdDiffs && msg.createdDiffs.length > 0 && (
@@ -100,7 +197,7 @@ const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = (
       )}
 
       {/* Plan Mode Execution Actions: 1-Click Build Plan + Open Plan in Editor */}
-      {msg.modeId === 'plan' && !isStreaming && (
+      {msg.modeId === 'plan' && !isStreaming && (!hasClarificationQuestions(msg.toolCalls) || Boolean(approvedPlanPath)) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <button
             className="accept-all-pill"

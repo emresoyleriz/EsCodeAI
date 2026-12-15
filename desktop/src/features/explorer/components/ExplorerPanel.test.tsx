@@ -44,6 +44,9 @@ describe('ExplorerPanel', () => {
     const mobil = within(screen.getByRole('region', { name: 'Project mobil' }));
     expect(api.getByRole('button', { name: /^api/ })).toHaveTextContent('main');
     expect(mobil.getByRole('button', { name: /^mobil/ })).toHaveTextContent('develop');
+    // Subfolders start collapsed by default; expanding `src` reveals `a.cs`.
+    expect(api.queryByText('a.cs')).not.toBeInTheDocument();
+    await userEvent.click(api.getByText('src'));
     expect(api.getByText('a.cs')).toBeInTheDocument();
     expect(mobil.getByText('README.md')).toBeInTheDocument();
 
@@ -107,7 +110,7 @@ describe('ExplorerPanel', () => {
     expect(createFile.mock.calls.map((c) => c[0])).toEqual(['api:first.ts', 'mobil:second.ts']);
   });
 
-  it('a single folder shows its tree directly, with no root section', () => {
+  it('a single folder shows its root header and keeps subfolders collapsed by default', async () => {
     useWorkspaceStore.setState({
       workspacePath: '/ws',
       tree: makeNode('', [makeNode('src', [makeNode('src/a.ts')]), makeNode('README.md')])
@@ -115,7 +118,10 @@ describe('ExplorerPanel', () => {
 
     render(<ExplorerPanel />);
 
-    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Project ws' })).toBeInTheDocument();
+    expect(screen.getByText('README.md')).toBeInTheDocument();
+    expect(screen.queryByText('a.ts')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText('src'));
     expect(screen.getByText('a.ts')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Klasörü workspace'ten çıkar/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: "Workspace'e klasör ekle" })).toBeInTheDocument();

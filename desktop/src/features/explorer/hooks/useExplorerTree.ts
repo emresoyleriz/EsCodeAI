@@ -16,6 +16,7 @@ export function useExplorerTree() {
   const [inlineCreate, setInlineCreate] = useState<InlineCreateState | null>(null);
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [ctxMenu, setCtxMenu] = useState<ContextMenuState | null>(null);
+  const [collapseVersion, setCollapseVersion] = useState(0);
   const activeFilePath = useEditorStore((s) => s.activeFilePath);
   // With several roots every tree path is a `rootName:relative/path` address.
   const multiRoot = useWorkspaceStore((s) => isMultiRoot(s.roots));
@@ -41,6 +42,7 @@ export function useExplorerTree() {
       selectedPath,
       renamingPath,
       inlineCreate,
+      collapseVersion,
       onSelectNode: (n) => {
         select(n);
         if (!n.isDirectory) void useEditorStore.getState().openFile(n.relativePath);
@@ -75,13 +77,23 @@ export function useExplorerTree() {
       onDeletePath: (rel) => void useWorkspaceStore.getState().deletePath(rel),
       onAddPathToChat: (rel) => useChatStore.getState().insertIntoPrompt(`@${rel} `)
     };
-  }, [activeFilePath, selectedPath, renamingPath, inlineCreate, setSelectedPath, setSelectedFolderRel, multiRoot]);
+  }, [
+    activeFilePath,
+    selectedPath,
+    renamingPath,
+    inlineCreate,
+    collapseVersion,
+    setSelectedPath,
+    setSelectedFolderRel,
+    multiRoot
+  ]);
 
   return {
     controller,
     multiRoot,
     selectedFolderRel,
     ctxMenu,
+    collapseAll: () => setCollapseVersion((v) => v + 1),
     closeContextMenu: () => setCtxMenu(null),
     openRootContextMenu: (e: React.MouseEvent, root: WorkspaceNode) => {
       e.preventDefault();

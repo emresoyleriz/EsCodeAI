@@ -24,7 +24,7 @@ export function buildOutgoingPrompt(prompt: string, images: PastedImage[]): stri
  * Plain words become a `/command `; code blocks, multi-line text and @mentions are inserted as they are.
  */
 export function mergePromptInsert(current: string, insert: string): string {
-  const formatted =
-    insert.includes('\n') || insert.startsWith('```') || insert.startsWith('@') ? insert : `/${insert} `;
+  const isBareCommand = !insert.includes('\n') && !insert.includes(' ') && !insert.startsWith('/') && !insert.startsWith('@') && !insert.startsWith('```');
+  const formatted = isBareCommand ? `/${insert} ` : insert;
   return current ? `${current}${insert.startsWith('@') ? ' ' : '\n'}${formatted}` : formatted;
 }

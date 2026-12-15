@@ -27,11 +27,17 @@ function useSubmitOnce() {
 }
 
 export const TreeNodeItem: React.FC<TreeNodeItemProps> = ({ node, depth, ctl }) => {
-  const [expanded, setExpanded] = useState(depth < 2);
-  const submitOnce = useSubmitOnce();
-
   // The node of a workspace root (or of the single opened folder) has no row: its children start at depth 0.
   const isRoot = isRootNode(node);
+  const [expanded, setExpanded] = useState(isRoot);
+  const submitOnce = useSubmitOnce();
+
+  useEffect(() => {
+    if (ctl.collapseVersion && !isRoot) {
+      setExpanded(false);
+    }
+  }, [ctl.collapseVersion, isRoot]);
+
   const isRenaming = ctl.renamingPath === node.relativePath && !isRoot;
   const createHere =
     node.isDirectory && ctl.inlineCreate && ctl.inlineCreate.parentDirRel === node.relativePath

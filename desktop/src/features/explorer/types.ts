@@ -19,6 +19,8 @@ export interface TreeController {
   selectedPath: string | null;
   renamingPath: string | null;
   inlineCreate: InlineCreateState | null;
+  /** Incremented whenever the user clicks "Collapse All Folders". */
+  collapseVersion?: number;
   onSelectNode: (node: WorkspaceNode) => void;
   onOpenContextMenu: (e: React.MouseEvent, node: WorkspaceNode) => void;
   onStartInlineCreate: (parentDirRel: string, kind: CreateKind) => void;

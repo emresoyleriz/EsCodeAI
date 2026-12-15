@@ -93,7 +93,7 @@ export const AgentChatPane: React.FC = () => {
 
       <ChangesDockTray />
 
-      {todos && todos.length > 0 && <TodoListPanel items={todos} />}
+      {!isStreaming && todos && todos.length > 0 && <TodoListPanel items={todos} />}
 
       <ChatComposer
         prompt={prompt}

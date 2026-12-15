@@ -1,6 +1,7 @@
 import React from 'react';
 import { splitMessageSegments } from '../messageSegments';
 import { CollapsibleCodeBlock } from './CollapsibleCodeBlock';
+import { MermaidBlock } from './MermaidBlock';
 import { RichMarkdownBlock } from './RichMarkdownBlock';
 
 export const MessageContentRenderer: React.FC<{
@@ -20,6 +21,9 @@ export const MessageContentRenderer: React.FC<{
     <div>
       {segments.map((seg, idx) => {
         if (seg.type === 'code') {
+          if ((seg.lang ?? '').toLowerCase() === 'mermaid' && !(isLive && seg.unclosed)) {
+            return <MermaidBlock key={idx} code={seg.text} />;
+          }
           return (
             <CollapsibleCodeBlock
               key={idx}

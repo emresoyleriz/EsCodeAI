@@ -22,29 +22,29 @@ describe('NewProviderForm', () => {
     render(<NewProviderForm onDone={onDone} />);
 
     const kind = screen.getByLabelText('API Türü');
-    expect(within(kind).getByRole('option', { name: 'LCW GPT (şirket)' })).toBeInTheDocument();
-    await userEvent.selectOptions(kind, 'LCW GPT (şirket)');
+    expect(within(kind).getByRole('option', { name: 'Diğer' })).toBeInTheDocument();
+    await userEvent.selectOptions(kind, 'Diğer');
 
     const url = screen.getByLabelText('Base URL');
     expect(url).toHaveValue('');
-    expect(url).toHaveAttribute('placeholder', expect.stringContaining('https://lcwgpt-test.lcwaikiki.com'));
+    expect(url).toHaveAttribute('placeholder', expect.stringContaining('https://api.example.com'));
     expect(screen.getByLabelText('API Key')).toHaveAttribute('placeholder', expect.stringContaining('sk_'));
     expect(screen.getByLabelText('Default Model ID')).toHaveAttribute(
       'placeholder',
       expect.stringContaining('gemini-2.5-pro')
     );
 
-    await userEvent.type(screen.getByPlaceholderText(/Provider Name/), 'LCW GPT');
-    await userEvent.type(url, 'https://lcwgpt-test.lcwaikiki.com');
+    await userEvent.type(screen.getByPlaceholderText(/Provider Name/), 'Özel Ağ Geçidi');
+    await userEvent.type(url, 'https://api.example.com');
     await userEvent.type(screen.getByLabelText('Default Model ID'), 'gemini-2.5-pro');
     await userEvent.type(screen.getByLabelText('API Key'), 'sk_test_value');
     await userEvent.click(screen.getByRole('button', { name: 'Save Provider' }));
 
     const [saved, key] = saveProvider.mock.calls[0];
     expect(saved).toMatchObject({
-      name: 'LCW GPT',
+      name: 'Özel Ağ Geçidi',
       kind: 2,
-      baseUrl: 'https://lcwgpt-test.lcwaikiki.com',
+      baseUrl: 'https://api.example.com',
       isLocal: false,
       defaultModel: 'gemini-2.5-pro'
     });
@@ -58,7 +58,7 @@ describe('NewProviderForm', () => {
     await userEvent.clear(url);
     await userEvent.type(url, 'https://my.gateway');
 
-    await userEvent.selectOptions(screen.getByLabelText('API Türü'), 'LCW GPT (şirket)');
+    await userEvent.selectOptions(screen.getByLabelText('API Türü'), 'Diğer');
 
     expect(url).toHaveValue('https://my.gateway');
   });
@@ -72,20 +72,20 @@ describe('ProviderCard', () => {
     render(<ProviderCard provider={provider} />);
 
     expect(screen.getByTestId('provider-kind-chip')).toHaveTextContent('OpenAI-Compatible');
-    await userEvent.selectOptions(screen.getByLabelText('API Türü'), 'LCW GPT (şirket)');
+    await userEvent.selectOptions(screen.getByLabelText('API Türü'), 'Diğer');
 
     expect((saveProvider.mock.calls[0][0] as unknown as ProviderViewDto).kind).toBe(2);
     expect(saveProvider.mock.calls[0][1]).toBeNull();
   });
 
-  it('labels an LCW GPT provider', () => {
+  it('labels a Diğer provider', () => {
     render(<ProviderCard provider={makeProvider({ kind: 2, isLocal: false })} />);
 
-    expect(screen.getByTestId('provider-kind-chip')).toHaveTextContent('LCW GPT');
+    expect(screen.getByTestId('provider-kind-chip')).toHaveTextContent('Diğer');
     expect(screen.getByLabelText('API Türü')).toHaveValue('2');
   });
 
-  it('suggests LCW GPT when an OpenAI-compatible endpoint answers with HTML', async () => {
+  it('suggests Diğer when an OpenAI-compatible endpoint answers with HTML', async () => {
     vi.spyOn(apiClient, 'testProvider').mockResolvedValue({
       success: false,
       message: "Connection failed: '<' is an invalid start of a value. LineNumber: 0",
@@ -103,7 +103,7 @@ describe('providerKindLabel', () => {
   it('names every kind', () => {
     expect(providerKindLabel(0)).toBe('OpenAI-Compatible');
     expect(providerKindLabel(1)).toBe('Anthropic API');
-    expect(providerKindLabel(2)).toBe('LCW GPT');
+    expect(providerKindLabel(2)).toBe('Diğer');
     expect(providerKindLabel(9)).toContain('9');
   });
 

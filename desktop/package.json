@@ -22,7 +22,8 @@
     "smoke:packaged": "node scripts/smoke-packaged.mjs"
   },
   "dependencies": {
-    "electron-updater": "6.8.11"
+    "electron-updater": "6.8.11",
+    "mermaid": "^12.4.1"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

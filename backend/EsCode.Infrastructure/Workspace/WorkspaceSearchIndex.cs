@@ -247,6 +247,8 @@ internal sealed class WorkspaceSearchIndex
 
             foreach (var f in files)
             {
+                var fileName = Path.GetFileName(f);
+                if (fileName.StartsWith(".env", StringComparison.OrdinalIgnoreCase)) continue;
                 var ext = Path.GetExtension(f);
                 if (BinaryExtensions.Contains(ext)) continue;
                 var relFile = Path.GetRelativePath(rootDir, f).Replace('\\', '/');

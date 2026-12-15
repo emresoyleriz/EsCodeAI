@@ -37,10 +37,10 @@ export const PROVIDER_KINDS: readonly ProviderKindOption[] = [
   },
   {
     value: PROVIDER_KIND_LCW_GPT,
-    label: 'LCW GPT (şirket)',
-    chip: 'LCW GPT',
+    label: 'Diğer',
+    chip: 'Diğer',
     defaultUrl: '',
-    urlPlaceholder: 'Sunucu adresi (ör. https://lcwgpt-test.lcwaikiki.com)',
+    urlPlaceholder: 'Sunucu adresi (ör. https://api.example.com)',
     modelPlaceholder: 'Model anahtarı (ör. gemini-2.5-pro)',
     keyPlaceholder: 'API anahtarı (sk_...)'
   }
@@ -55,7 +55,7 @@ export function providerKindLabel(kind: number): string {
   return PROVIDER_KINDS.find((k) => k.value === kind)?.chip ?? `Bilinmeyen tür (${kind})`;
 }
 
-export const OPENAI_HTML_HINT = "Bu adres OpenAI uyumlu değil gibi görünüyor; LCW GPT ise API Türü'nü 'LCW GPT' seçin.";
+export const OPENAI_HTML_HINT = "Bu adres OpenAI uyumlu değil gibi görünüyor; özel bir ağ geçidi ise API Türü'nü 'Diğer' seçin.";
 
 /** An HTML page parsed as JSON: "'<' is not valid JSON", "'<' is an invalid start of a value", raw markup. */
 function looksLikeHtmlAnswer(message: string): boolean {

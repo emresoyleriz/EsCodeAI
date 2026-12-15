@@ -32,14 +32,40 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
   const queuedPrompts = useChatStore((s) => s.queuedPrompts);
   const streamError = useChatStore((s) => s.streamError);
   const stopReason = useChatStore((s) => s.stopReason);
+  const streamingTextLen = useChatStore((s) => s.streamingText.length);
+  const streamingReasoningLen = useChatStore((s) => s.streamingReasoning.length);
+  const liveTodoCount = useChatStore((s) => s.liveTodos?.length ?? 0);
   const selectedModeId = useChatStore((s) => s.selectedModeId);
   const sessionId = useChatStore((s) => s.activeSession?.id ?? '');
   const [showScrollBottom, setShowScrollBottom] = useState(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const scrollToBottom = (smooth = false) => {
+    const el = listRef.current;
+    if (!el) return;
+    if (smooth && typeof el.scrollTo === 'function') {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+  };
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView?.({ behavior: 'smooth' });
-  }, [messages.length, isStreaming, streamingToolCount, streamingDiffCount, approvalCount, streamError, stopReason]);
+    if (showScrollBottom) return;
+    scrollToBottom(false);
+  }, [
+    messages.length,
+    isStreaming,
+    streamingToolCount,
+    streamingDiffCount,
+    streamingTextLen,
+    streamingReasoningLen,
+    liveTodoCount,
+    approvalCount,
+    streamError,
+    stopReason,
+    showScrollBottom
+  ]);
 
   // Which user messages have a checkpoint: asked again whenever the session changes or a turn has ended.
   useEffect(() => {
@@ -49,6 +75,7 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
   return (
     <div style={{ position: 'relative', flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div
+        ref={listRef}
         className="chat-messages"
         role="presentation"
         onScroll={(e) => {
@@ -91,6 +118,14 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
             stopReason={stopReason}
             modeId={selectedModeId}
             onContinue={() => useChatStore.getState().sendMessage('Devam et', [])}
+            onRecoverWithWriteFile={() =>
+              useChatStore
+                .getState()
+                .sendMessage(
+                  'Tekrarlanan batch_write_files çağrısını kullanma. Kalan dosyaları write_file aracıyla tek tek oluşturarak devam et.',
+                  []
+                )
+            }
           />
         )}
         <RestoreUndoBar sessionId={sessionId} />
@@ -106,14 +141,12 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
 
         {/* Approvals come last, right above the composer, so they are never hidden above a long answer. */}
         <PendingApprovalsDock />
-
-        <div ref={bottomRef} />
       </div>
       <RestoreCheckpointDialog />
       {showScrollBottom && (
         <button
           className="scroll-bottom-fab"
-          onClick={() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' })}
+          onClick={() => scrollToBottom(true)}
           title="En son mesaja in"
           aria-label="En son mesaja in"
         >

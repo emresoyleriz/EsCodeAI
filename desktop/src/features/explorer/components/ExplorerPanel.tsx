@@ -1,5 +1,5 @@
-import React from 'react';
-import { FilePlus, FolderInput, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { ChevronDown, ChevronRight, CopyMinus, FilePlus, FolderInput, FolderOpen, FolderPlus, RefreshCw } from 'lucide-react';
 import { SidebarPanel } from '../../../shared/ui/SidebarPanel';
 import { useExplorerTree } from '../hooks/useExplorerTree';
 import { useWorkspaceStore } from '../store';
@@ -19,9 +19,11 @@ export const ExplorerPanel: React.FC = () => {
   const repos = useGitStore((s) => s.repos);
   const explorer = useExplorerTree();
   const { controller, multiRoot, ctxMenu } = explorer;
+  const [singleRootCollapsed, setSingleRootCollapsed] = useState(false);
   // With several roots a new entry needs a root: the selected folder, or else the first root.
   const firstRootFolder = multiRoot ? (tree?.children[0]?.relativePath ?? '') : '';
   const selectedFolderRel = explorer.selectedFolderRel || firstRootFolder;
+  const singleRootName = tree?.name || workspacePath.split(/[\\/]/).filter(Boolean).pop() || workspacePath;
 
   return (
     <SidebarPanel
@@ -65,6 +67,16 @@ export const ExplorerPanel: React.FC = () => {
           <button className="icon-btn" title="Refresh" aria-label="Refresh" onClick={() => void refresh()}>
             <RefreshCw size={14} />
           </button>
+          {workspacePath && (
+            <button
+              className="icon-btn"
+              title="Tüm Klasörleri Kapat (Collapse All)"
+              aria-label="Tüm Klasörleri Kapat"
+              onClick={explorer.collapseAll}
+            >
+              <CopyMinus size={14} />
+            </button>
+          )}
         </>
       }
     >
@@ -101,7 +113,55 @@ export const ExplorerPanel: React.FC = () => {
             />
           ))
         ) : tree ? (
-          <TreeNodeItem node={tree} depth={0} ctl={controller} />
+          <section className="root-section" aria-label={`Project ${singleRootName}`}>
+            <div className="root-section-header" onContextMenu={(e) => explorer.openRootContextMenu(e, tree)}>
+              <button
+                type="button"
+                className="root-section-toggle"
+                aria-expanded={!singleRootCollapsed}
+                title={workspacePath}
+                onClick={() => setSingleRootCollapsed((v) => !v)}
+              >
+                {singleRootCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                <span className="root-section-name">{singleRootName}</span>
+                {tree.hasPendingDiff && <span className="diff-dot" title="Contains pending AI diff" />}
+              </button>
+              <button
+                type="button"
+                className="tree-action-btn"
+                title="Yeni Dosya"
+                aria-label="Kök klasörde yeni dosya"
+                onClick={() => {
+                  setSingleRootCollapsed(false);
+                  explorer.startCreate('', 'file');
+                }}
+              >
+                <FilePlus size={12} />
+              </button>
+              <button
+                type="button"
+                className="tree-action-btn"
+                title="Yeni Klasör"
+                aria-label="Kök klasörde yeni klasör"
+                onClick={() => {
+                  setSingleRootCollapsed(false);
+                  explorer.startCreate('', 'folder');
+                }}
+              >
+                <FolderPlus size={12} />
+              </button>
+              <button
+                type="button"
+                className="tree-action-btn"
+                title="Tüm Klasörleri Kapat"
+                aria-label="Kök klasördeki tüm alt klasörleri kapat"
+                onClick={explorer.collapseAll}
+              >
+                <CopyMinus size={12} />
+              </button>
+            </div>
+            {!singleRootCollapsed && <TreeNodeItem node={tree} depth={0} ctl={controller} />}
+          </section>
         ) : (
           <div style={{ padding: 12, color: 'var(--text-muted)' }}>Loading workspace tree...</div>
         )}

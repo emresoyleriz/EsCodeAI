@@ -17,4 +17,31 @@ self.MonacoEnvironment = {
   }
 };
 
+// Configure TypeScript & JavaScript defaults so .tsx / .jsx / modern ES modules parse cleanly
+// without false "Cannot find module" squiggles (real project diagnostics come from useDiagnosticMarkers).
+const sharedCompilerOptions: monaco.languages.typescript.CompilerOptions = {
+  target: monaco.languages.typescript.ScriptTarget.ESNext,
+  module: monaco.languages.typescript.ModuleKind.ESNext,
+  moduleResolution: monaco.languages.typescript.ModuleResolutionKind.NodeJs,
+  jsx: monaco.languages.typescript.JsxEmit.ReactJSX,
+  allowJs: true,
+  allowNonTsExtensions: true,
+  esModuleInterop: true,
+  allowSyntheticDefaultImports: true,
+  isolatedModules: true,
+  skipLibCheck: true,
+  noEmit: true
+};
+
+monaco.languages.typescript.typescriptDefaults.setCompilerOptions(sharedCompilerOptions);
+monaco.languages.typescript.javascriptDefaults.setCompilerOptions(sharedCompilerOptions);
+monaco.languages.typescript.typescriptDefaults.setDiagnosticsOptions({
+  noSemanticValidation: true,
+  noSyntaxValidation: false
+});
+monaco.languages.typescript.javascriptDefaults.setDiagnosticsOptions({
+  noSemanticValidation: true,
+  noSyntaxValidation: false
+});
+
 loader.config({ monaco });

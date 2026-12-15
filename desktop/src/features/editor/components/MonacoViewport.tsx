@@ -5,7 +5,7 @@ import '../monacoSetup';
 import { useWorkspaceStore } from '../../explorer/store';
 import { inlineCompletionController, inlineCompletionEnvironment } from '../inlineCompletion/instance';
 import { ensureInlineCompletionsRegistered, noteModelEdit } from '../inlineCompletion/provider';
-import { detectLanguage } from '../language';
+import { detectLanguage, toMonacoModelPath } from '../language';
 import { useEditorStore } from '../store';
 import { pickDefinitionHit, samePath } from '../symbolSearch';
 import type { DiffView, EditorSelection, OpenEditorFile, SymbolReferences } from '../types';
@@ -165,7 +165,7 @@ const MonacoViewport: React.FC<MonacoViewportProps> = ({
     <Editor
       height="100%"
       theme={monacoTheme}
-      path={activeFile.relativePath}
+      path={toMonacoModelPath(activeFile.relativePath)}
       language={detectLanguage(activeFile.relativePath)}
       value={activeFile.content}
       onChange={(val) => useEditorStore.getState().changeFileContent(activeFile.relativePath, val ?? '')}

@@ -1,4 +1,5 @@
 import { apiClient } from '../../services/apiClient';
+import { useLayoutStore } from '../../app/layoutStore';
 import { errorMessage, isAbortError } from '../../shared/helpers/errors';
 import { showToast } from '../../shared/stores/toastStore';
 import type { AgentStreamEvent } from '../../types/api';
@@ -7,7 +8,9 @@ import { useEditorStore } from '../editor/store';
 import { useWorkspaceStore } from '../explorer/store';
 import { useSettingsStore } from '../settings/store';
 import { useAgentTerminalStore } from '../terminal/agentTerminalStore';
+import { AGENT_TAB_ID, usePtyTabsStore } from '../terminal/ptyStore';
 import { applyCompaction } from './compaction';
+import { planPathFromTool } from './messages';
 import { createStreamTextBatcher } from './streamBatcher';
 import { beginStream, reduceStreamEvent, resolveActiveSession, toErrorInfo } from './streamReducer';
 import { patchTab, readTab, type ChatGet, type ChatSet } from './tabs/tabAccess';
@@ -99,6 +102,13 @@ export async function runTurn(set: ChatSet, get: ChatGet, tabId: string, args: T
     if ((evt.type === 'tool_start' || evt.type === 'tool_result') && evt.tool) {
       // Mirrored into the read-only "Agent" terminal tab; the agent still runs through the backend tool.
       useAgentTerminalStore.getState().record(evt.tool);
+      if (evt.type === 'tool_start' && evt.tool.toolName === 'run_terminal') {
+        useLayoutStore.getState().showDockTab('terminal');
+        usePtyTabsStore.getState().setActiveTab(AGENT_TAB_ID);
+      } else if (evt.type === 'tool_result' && evt.tool.toolName === 'save_plan' && evt.tool.success) {
+        const planPath = planPathFromTool(evt.tool);
+        if (planPath) void useEditorStore.getState().openFile(planPath);
+      }
     }
     apply(evt);
 

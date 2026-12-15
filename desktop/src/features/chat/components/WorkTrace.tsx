@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Brain, ChevronDown, ChevronRight } from 'lucide-react';
 import type { ToolExecutionRecord } from '../../../types/api';
-import { describeToolLive } from '../toolDescriptions';
+import { describeToolLive, toolStatus } from '../toolDescriptions';
 import { ToolCallCard } from './ToolCallCard';
 import { pressable } from '../../../shared/helpers/a11y';
 
@@ -20,9 +20,9 @@ export const WorkTraceCollapsible: React.FC<{
 
   let headerNode: React.ReactNode;
   if (isLive) {
-    const latestTool = tools.length > 0 ? tools[tools.length - 1] : null;
-    if (latestTool) {
-      const desc = describeToolLive(latestTool);
+    const runningTool = [...tools].reverse().find((t) => toolStatus(t) === 'running') ?? null;
+    if (runningTool) {
+      const desc = describeToolLive(runningTool);
       headerNode = (
         <>
           <span className="status-verb">
@@ -35,8 +35,8 @@ export const WorkTraceCollapsible: React.FC<{
     } else {
       headerNode = (
         <>
-          <span className="status-verb">Thinking</span>
-          <span>for {elapsedSec}s</span>
+          <span className="status-verb">{tools.length > 0 ? `Çalışıyor (${tools.length} adım)` : 'Düşünüyor'}</span>
+          <span>{elapsedSec}s</span>
           {hasDetails && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
         </>
       );

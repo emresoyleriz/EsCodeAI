@@ -22,12 +22,12 @@ export const ToolCallCard: React.FC<ToolCallCardProps> = ({ tool: t, expanded: i
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           {isToolExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-          <Wrench size={11} color={t.allowed ? '#60a5fa' : '#f87171'} />
-          <span style={{ color: '#d4d4d8', fontWeight: 500 }}>{desc.verb}</span>
+          <Wrench size={11} color={t.allowed && t.success ? '#60a5fa' : '#f87171'} />
+          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>{desc.verb}</span>
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>{desc.target}</span>
         </div>
-        <span style={{ fontSize: 10.5, color: t.allowed ? '#4ade80' : '#f87171' }}>
-          {!t.allowed ? 'Blocked' : t.durationMs ? `${t.durationMs}ms` : '...'}
+        <span style={{ fontSize: 10.5, color: t.allowed && (t.success || !t.durationMs) ? '#4ade80' : '#f87171' }}>
+          {!t.allowed ? 'Blocked' : !t.durationMs ? '...' : !t.success ? 'Failed' : `${t.durationMs}ms`}
         </span>
       </div>
       <ToolDiagnosticsNote tool={t} />
