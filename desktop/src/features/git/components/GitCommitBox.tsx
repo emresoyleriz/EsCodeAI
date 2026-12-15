@@ -34,7 +34,7 @@ export const GitCommitBox: React.FC<{ repo: GitRootStatus }> = ({ repo }) => {
         <textarea
           className="input-field"
           rows={2}
-          style={{ paddingRight: 28, resize: 'vertical' }}
+          style={{ width: '100%', boxSizing: 'border-box', paddingRight: 28, resize: 'vertical' }}
           aria-label={`Commit message for ${repo.rootName}`}
           placeholder={`Message (Ctrl+Enter to commit on "${branch}")`}
           value={commitMessage}

@@ -1,5 +1,6 @@
 import React from 'react';
-import { Code2, FileDiff, X } from 'lucide-react';
+import { FileDiff, X } from 'lucide-react';
+import { renderExplorerFileIcon } from '../../explorer/components/fileIcons';
 import { useWorkspaceRoots } from '../../explorer/store';
 import { useEditorStore } from '../store';
 import { tabLabels } from '../tabLabels';
@@ -43,7 +44,7 @@ export const EditorTabs: React.FC = () => {
             }}
             title={f.relativePath}
           >
-            <Code2 size={13} color="#6cb6ff" />
+            {renderExplorerFileIcon(baseName)}
             <span>{baseName}</span>
             {label?.rootName && <span className="editor-tab-root">{label.rootName}</span>}
             {isDirty && <span style={{ color: 'var(--warning)', fontWeight: 700 }}>●</span>}

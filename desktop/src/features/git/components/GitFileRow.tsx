@@ -1,6 +1,7 @@
 import React from 'react';
-import { Archive, Minus, Plus, RotateCcw } from 'lucide-react';
+import { Archive, Folder, Minus, Plus, RotateCcw } from 'lucide-react';
 import type { GitChangedFile } from '../../../types/api';
+import { renderExplorerFileIcon } from '../../explorer/components/fileIcons';
 import type { ChangeGroup, SelectModifiers } from '../selection';
 
 interface GitFileRowProps {
@@ -92,7 +93,14 @@ export const GitFileRow: React.FC<GitFileRowProps> = ({
         }
       }}
     >
-      <span className={`git-badge ${file.displayStatus}`}>{file.displayStatus}</span>
+      <span className={`git-badge ${file.displayStatus}`}>
+        {file.displayStatus === '??' ? 'U' : file.displayStatus}
+      </span>
+      {file.relativePath.endsWith('/') ? (
+        <Folder size={13} color="#e3b341" style={{ flexShrink: 0 }} />
+      ) : (
+        renderExplorerFileIcon(file.relativePath)
+      )}
       <span className="tree-name">{file.relativePath}</span>
       {group === 'staged' ? (
         inline('Unstage', <Minus size={12} />, onUnstage)
