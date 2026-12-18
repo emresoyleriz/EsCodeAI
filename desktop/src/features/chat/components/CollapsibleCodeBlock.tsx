@@ -1,8 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Code2, Copy } from 'lucide-react';
 import { pressable } from '../../../shared/helpers/a11y';
+import { useHighlightedCode } from '../codeHighlight';
 
-/** Closed-by-default Code Block so code never dumps raw open lines in Chat */
+/** Finished blocks up to this many lines are shown open; longer ones start closed. */
+export const SHORT_BLOCK_LINES = 15;
+
+/** Code block with syntax colours: short ones open, long ones closed so they never flood the chat. */
 export const CollapsibleCodeBlock: React.FC<{
   lang: string;
   code: string;
@@ -11,9 +15,13 @@ export const CollapsibleCodeBlock: React.FC<{
   onApplyCode?: (code: string) => void;
   defaultExpanded?: boolean;
 }> = ({ lang, code, streaming, onApplyCode, defaultExpanded = false }) => {
-  const [expanded, setExpanded] = useState(defaultExpanded);
+  // Until the user toggles it: documents are open, short finished blocks are open, long or streaming ones closed.
+  const [toggled, setToggled] = useState<boolean | null>(null);
   const [copied, setCopied] = useState(false);
-  const lineCount = useMemo(() => Math.max(1, code.split('\n').length), [code]);
+  const lineCount = useMemo(() => Math.max(1, code.replace(/\n$/, '').split('\n').length), [code]);
+  const expanded = toggled ?? (defaultExpanded || (!streaming && lineCount <= SHORT_BLOCK_LINES));
+  const setExpanded = (next: (open: boolean) => boolean) => setToggled(next(expanded));
+  const highlighted = useHighlightedCode(code, lang, expanded && !streaming);
 
   return (
     <div className="code-block-wrap">
@@ -51,7 +59,13 @@ export const CollapsibleCodeBlock: React.FC<{
           )}
         </div>
       </div>
-      {expanded && <pre className="code-block-pre">{code}</pre>}
+      {expanded &&
+        (highlighted ? (
+          // Monaco's colorizer escapes the source text and only adds <span class="mtkN"> / <br/> around it.
+          <pre className="code-block-pre" data-highlighted="true" dangerouslySetInnerHTML={{ __html: highlighted }} />
+        ) : (
+          <pre className="code-block-pre">{code}</pre>
+        ))}
     </div>
   );
 };

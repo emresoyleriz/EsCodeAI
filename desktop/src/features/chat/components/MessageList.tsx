@@ -9,6 +9,7 @@ import { ChatWelcome } from './ChatWelcome';
 import { CompactionDivider } from './CompactionDivider';
 import { LiveTurn } from './LiveTurn';
 import { MessageItem } from './MessageItem';
+import { QueuedPromptsList } from './QueuedPromptsList';
 import { PendingApprovalsDock } from './PendingApprovalsDock';
 import { RestoreCheckpointDialog } from './RestoreCheckpointDialog';
 import { RestoreUndoBar } from './RestoreUndoBar';
@@ -29,7 +30,7 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
   const streamingToolCount = useChatStore((s) => s.streamingTools.length);
   const streamingDiffCount = useChatStore((s) => s.streamingDiffs.length);
   const approvalCount = useChatStore((s) => s.pendingTerminalApprovals.length);
-  const queuedPrompts = useChatStore((s) => s.queuedPrompts);
+  const queuedCount = useChatStore((s) => s.queuedPrompts.length);
   const streamError = useChatStore((s) => s.streamError);
   const stopReason = useChatStore((s) => s.stopReason);
   const streamingTextLen = useChatStore((s) => s.streamingText.length);
@@ -62,6 +63,7 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
     streamingReasoningLen,
     liveTodoCount,
     approvalCount,
+    queuedCount,
     streamError,
     stopReason,
     showScrollBottom
@@ -131,13 +133,7 @@ export const MessageList: React.FC<MessageListProps> = ({ setPrompt, onBackgroun
         <RestoreUndoBar sessionId={sessionId} />
 
         <WaitingTurnNotice />
-        {queuedPrompts.length > 0 && (
-          <div className="work-trace-drawer" style={{ borderColor: 'rgba(234, 179, 8, 0.35)' }}>
-            <span>
-              Sırada bekleyen ({queuedPrompts.length}): {queuedPrompts[0]}
-            </span>
-          </div>
-        )}
+        <QueuedPromptsList />
 
         {/* Approvals come last, right above the composer, so they are never hidden above a long answer. */}
         <PendingApprovalsDock />

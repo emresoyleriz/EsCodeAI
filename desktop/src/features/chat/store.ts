@@ -16,7 +16,7 @@ import type { TerminalApprovalDecision, ThinkingLevel } from './types';
 import { createSessionActions } from './sessionActions';
 import { patchTab, readTab, tabWithSession } from './tabs/tabAccess';
 import { createTabActions } from './tabs/tabActions';
-import { FIRST_TAB_ID, freshTab, type TabState } from './tabs/tabState';
+import { FIRST_TAB_ID, freshTab, type QueuedPrompt, type TabState } from './tabs/tabState';
 import { workspaceKey } from './tabs/workspaceGate';
 import { abortTab, runTurn } from './turnRunner';
 
@@ -91,12 +91,18 @@ export interface ChatState extends ChatStreamState, TabState {
   dismissStreamError: () => void;
   /** Starts the tab's next queued prompt (the shown tab by default); false when the queue is empty or a turn runs. */
   drainQueue: (tabId?: string) => boolean;
+  /** Drops one message that waits in the shown tab's queue. */
+  removeQueuedPrompt: (id: string) => void;
+  clearQueuedPrompts: () => void;
   stopStream: () => void;
   /** Asks the backend to summarise the oldest messages of the open session now. No-op while a turn is running. */
   compactSession: () => Promise<void>;
   resolveTerminalApproval: (approvalId: string, decision: TerminalApprovalDecision) => Promise<void>;
   buildPlan: (relativePath: string) => Promise<void>;
 }
+
+let queueSeq = 0;
+const nextQueueId = () => `q-${Date.now()}-${++queueSeq}`;
 
 export const useChatStore = create<ChatState>((set, get) => ({
   ...initialStreamState,
@@ -185,7 +191,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   sendMessage: (prompt, attachedFiles, overrideModeId, planToExecute, approvedPlanPath) => {
     if (get().isStreaming || get().waitingTurn) {
-      set((s) => ({ queuedPrompts: [...s.queuedPrompts, prompt] }));
+      // Plan execution turns are never queued behind another turn; everything else keeps its attachments.
+      const queued: QueuedPrompt = { id: nextQueueId(), prompt, attachedFiles: [...attachedFiles], overrideModeId };
+      set((s) => ({ queuedPrompts: [...s.queuedPrompts, queued] }));
       return;
     }
     void get().executeTurn(prompt, attachedFiles, overrideModeId, planToExecute, approvedPlanPath);
@@ -201,14 +209,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
   drainQueue: (tabId = get().activeTabId) => {
     const tab = readTab(get(), tabId);
     if (!tab || tab.isStreaming || tab.waitingTurn || tab.queuedPrompts.length === 0) return false;
-    const [nextPrompt, ...rest] = tab.queuedPrompts;
+    const [next, ...rest] = tab.queuedPrompts;
     patchTab(set, tabId, { queuedPrompts: rest });
-    void runTurn(set, get, tabId, [nextPrompt, []]);
+    void runTurn(set, get, tabId, [next.prompt, next.attachedFiles, next.overrideModeId]);
     return true;
   },
 
   executeTurn: (userPrompt, attachedFiles, overrideModeId, planToExecute, approvedPlanPath) =>
     runTurn(set, get, get().activeTabId, [userPrompt, attachedFiles, overrideModeId, planToExecute, approvedPlanPath]),
+
+  removeQueuedPrompt: (id) => set((s) => ({ queuedPrompts: s.queuedPrompts.filter((q) => q.id !== id) })),
+  clearQueuedPrompts: () => set({ queuedPrompts: [] }),
 
   stopStream: () => abortTab(get().activeTabId),
 

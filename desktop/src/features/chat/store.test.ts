@@ -21,22 +21,44 @@ describe('chatStore', () => {
     const stream = vi.spyOn(apiClient, 'streamChatTurn');
     useChatStore.setState({ isStreaming: true });
 
-    useChatStore.getState().sendMessage('second', []);
+    useChatStore.getState().sendMessage('second', ['src/a.ts'], 'ask');
 
-    expect(useChatStore.getState().queuedPrompts).toEqual(['second']);
+    expect(useChatStore.getState().queuedPrompts).toMatchObject([
+      { prompt: 'second', attachedFiles: ['src/a.ts'], overrideModeId: 'ask' }
+    ]);
     expect(stream).not.toHaveBeenCalled();
   });
 
   it('drainQueue sends the oldest queued prompt once streaming has stopped', () => {
     const stream = vi.spyOn(apiClient, 'streamChatTurn').mockResolvedValue(undefined);
-    useChatStore.setState({ queuedPrompts: ['a', 'b'], isStreaming: true });
+    useChatStore.setState({
+      queuedPrompts: [
+        { id: 'q1', prompt: 'a', attachedFiles: ['src/a.ts'] },
+        { id: 'q2', prompt: 'b', attachedFiles: [] }
+      ],
+      isStreaming: true
+    });
 
     expect(useChatStore.getState().drainQueue()).toBe(false);
     useChatStore.setState({ isStreaming: false });
     expect(useChatStore.getState().drainQueue()).toBe(true);
 
-    expect(useChatStore.getState().queuedPrompts).toEqual(['b']);
-    expect(stream.mock.calls[0][0]).toMatchObject({ userPrompt: 'a', attachedFiles: [] });
+    expect(useChatStore.getState().queuedPrompts.map((q) => q.prompt)).toEqual(['b']);
+    // The queued message is sent with the files that were attached when it was typed.
+    expect(stream.mock.calls[0][0]).toMatchObject({ userPrompt: 'a', attachedFiles: ['src/a.ts'] });
+  });
+
+  it('removeQueuedPrompt drops one waiting message', () => {
+    useChatStore.setState({
+      queuedPrompts: [
+        { id: 'q1', prompt: 'a', attachedFiles: [] },
+        { id: 'q2', prompt: 'b', attachedFiles: [] }
+      ]
+    });
+
+    useChatStore.getState().removeQueuedPrompt('q1');
+
+    expect(useChatStore.getState().queuedPrompts.map((q) => q.id)).toEqual(['q2']);
   });
 
   it('executeTurn applies stream events, then reloads the session from the backend', async () => {

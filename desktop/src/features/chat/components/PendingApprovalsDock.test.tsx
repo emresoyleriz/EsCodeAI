@@ -28,7 +28,7 @@ describe('MessageList with a pending terminal approval', () => {
       activeSession: makeSession({ messages: [] }),
       isStreaming: true,
       streamingText: LONG_ANSWER,
-      queuedPrompts: ['sıradaki istek'],
+      queuedPrompts: [{ id: 'q1', prompt: 'sıradaki istek', attachedFiles: [] }],
       pendingTerminalApprovals: [makeApproval({ approvalId: 'ap-build', command: 'npm run build' })]
     });
 

@@ -461,3 +461,60 @@
   margin: 0 4px 0 0;
   vertical-align: middle;
 }
+
+/* Markdown: links, emphasis, nested lists, block quotes and tables */
+.md-prose a.md-link {
+  color: #4da3ff;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  word-break: break-word;
+}
+.md-prose a.md-link:hover {
+  color: #7dbcff;
+}
+.md-prose del {
+  opacity: 0.7;
+}
+.md-prose li > ul,
+.md-prose li > ol {
+  margin: 2px 0 2px;
+}
+.md-prose blockquote.md-quote {
+  margin: 6px 0 10px;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid rgba(255, 255, 255, 0.18);
+  color: var(--text-secondary);
+}
+.md-table-wrap {
+  overflow-x: auto;
+  margin: 6px 0 10px;
+}
+.md-table {
+  border-collapse: collapse;
+  font-size: 12.5px;
+  min-width: 50%;
+}
+.md-table th,
+.md-table td {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 4px 8px;
+  vertical-align: top;
+  text-align: left;
+}
+.md-table th {
+  background: rgba(255, 255, 255, 0.05);
+  font-weight: 600;
+  color: #f4f4f5;
+}
+[data-theme='light'] .md-table th,
+[data-theme='light'] .md-table td {
+  border-color: rgba(0, 0, 0, 0.14);
+}
+[data-theme='light'] .md-table th {
+  background: rgba(0, 0, 0, 0.04);
+  color: inherit;
+}
+[data-theme='light'] .md-prose blockquote.md-quote {
+  border-left-color: rgba(0, 0, 0, 0.2);
+}

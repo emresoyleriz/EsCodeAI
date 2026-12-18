@@ -1,5 +1,6 @@
 import * as monaco from 'monaco-editor';
 import { loader } from '@monaco-editor/react';
+import { registerCodeColorizer } from '../chat/codeHighlight';
 import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
 import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
 import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
@@ -50,3 +51,6 @@ monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
 });
 
 loader.config({ monaco });
+
+// Chat code blocks use the same tokenizers and theme colours as the editor.
+registerCodeColorizer((code, languageId) => monaco.editor.colorize(code, languageId, { tabSize: 2 }));

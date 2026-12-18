@@ -161,7 +161,7 @@ describe('chat tabs', () => {
     expect(chat().isStreaming).toBe(false);
     // More messages in the waiting tab queue behind it.
     chat().sendMessage('üçüncü', []);
-    expect(chat().queuedPrompts).toEqual(['üçüncü']);
+    expect(chat().queuedPrompts.map((q) => q.prompt)).toEqual(['üçüncü']);
 
     await streams[0].end();
 

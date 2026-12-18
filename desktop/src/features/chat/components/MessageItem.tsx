@@ -9,9 +9,7 @@ import {
   History,
   Layers,
   Play,
-  RotateCcw,
-  ThumbsDown,
-  ThumbsUp
+  RotateCcw
 } from 'lucide-react';
 import { formatRelativeTime } from '../../../shared/helpers/time';
 import type { ChatMessage } from '../../../types/api';
@@ -25,6 +23,7 @@ import { type InspectorTab, TurnInspectorDialog } from '../traces/TurnInspectorD
 import { ClarificationCard, hasClarificationQuestions } from './ClarificationCard';
 import { DiffCard } from './DiffCard';
 import { MessageContentRenderer } from './MessageContent';
+import { UserMessageBody } from './UserMessageBody';
 import { WorkTraceCollapsible } from './WorkTrace';
 
 /** "Rewind to here": offered on a user message that has a workspace checkpoint, never while a turn runs. */
@@ -55,7 +54,7 @@ const UserMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = ({ msg
           ))}
         </div>
       )}
-      <div style={{ whiteSpace: 'pre-wrap' }}>{msg.content}</div>
+      <UserMessageBody content={msg.content} />
     </div>
     {!isStreaming && (
       <div style={{ display: 'flex', gap: 4 }}>
@@ -95,7 +94,7 @@ const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = (
     <div className="assistant-turn">
       {/* "Worked for 15s >" Collapsible Thinking + Tool trace */}
       <WorkTraceCollapsible
-        elapsedSec={msg.durationSeconds ?? 6}
+        elapsedSec={msg.durationSeconds ?? 0}
         reasoning={msg.reasoningContent}
         tools={msg.toolCalls ?? []}
       />
@@ -278,12 +277,6 @@ const AssistantMessage: React.FC<{ msg: ChatMessage; isStreaming: boolean }> = (
           }}
         >
           <RotateCcw size={13} />
-        </button>
-        <button className="turn-footer-icon" title="Faydalı" aria-label="Faydalı">
-          <ThumbsUp size={13} />
-        </button>
-        <button className="turn-footer-icon" title="Geliştirilmeli" aria-label="Geliştirilmeli">
-          <ThumbsDown size={13} />
         </button>
         {!isStreaming && (
           <>

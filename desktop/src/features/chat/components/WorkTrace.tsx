@@ -44,7 +44,10 @@ export const WorkTraceCollapsible: React.FC<{
   } else {
     headerNode = (
       <>
-        <span>Worked for {Math.max(1, elapsedSec)}s</span>
+        {/* The duration is shown only when it was measured; older messages have none. */}
+        <span>
+          {elapsedSec > 0 ? `Worked for ${elapsedSec}s` : tools.length > 0 ? `${tools.length} adım` : 'Düşünce süreci'}
+        </span>
         {hasDetails && (open ? <ChevronDown size={13} /> : <ChevronRight size={13} />)}
       </>
     );

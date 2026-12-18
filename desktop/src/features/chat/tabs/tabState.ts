@@ -2,6 +2,14 @@ import type { ChatSession } from '../../../types/api';
 import type { PermissionMode } from '../../../types/permissions';
 import { initialStreamState, type ChatStreamState } from '../streamReducer';
 
+/** A message typed while a turn was running; it is sent, with its attachments, when the tab is free again. */
+export interface QueuedPrompt {
+  id: string;
+  prompt: string;
+  attachedFiles: string[];
+  overrideModeId?: string;
+}
+
 /** Arguments of one turn, so a failed or waiting turn can be started again unchanged. */
 export type TurnArgs = [
   userPrompt: string,
@@ -22,7 +30,7 @@ export interface TabState extends Omit<ChatStreamState, 'sessionTokenTotal'> {
   /** Permission mode of the tab's session, or of the next new one (issue #55). */
   permissionMode: PermissionMode;
   isStreaming: boolean;
-  queuedPrompts: string[];
+  queuedPrompts: QueuedPrompt[];
   /** Arguments of the most recent turn, so a failed turn can be sent again unchanged. */
   lastTurn: TurnArgs | null;
   /**
